@@ -33,7 +33,7 @@ msgid "plugins.generic.citations.options.crossref"
 msgstr "Crossref"
 
 msgid "plugins.generic.citations.api.desc"
-msgstr "The API credentials are requested in the following fields. These are stored but not re-displayed for safety purposes. You do not have to reenter your credentials because the already stored credentials will be used. If credentials are stored, the corresponding input fields are marked with a blue border."
+msgstr "Enter the API credentials in the following fields. The Scopus API key and the Crossref password are stored, but never shown here again. Leave a field empty to keep the stored value. To remove a stored value, tick the box below the field."
 
 msgid "plugins.generic.citations.scopus"
 msgstr "Scopus"
@@ -58,6 +58,18 @@ msgstr "Enter here the Crossref username."
 
 msgid "plugins.generic.citations.crossref.pwd"
 msgstr "Enter here the Crossref password."
+
+msgid "plugins.generic.citations.scopus.stored"
+msgstr "A Scopus API key is stored. Leave the field empty to keep it."
+
+msgid "plugins.generic.citations.scopus.clear"
+msgstr "Remove the stored Scopus API key"
+
+msgid "plugins.generic.citations.crossref.stored"
+msgstr "A Crossref password is stored. Leave the field empty to keep it."
+
+msgid "plugins.generic.citations.crossref.clear"
+msgstr "Remove the stored Crossref password"
 
 msgid "plugins.generic.citations.show.total"
 msgstr "Total number of citations"
