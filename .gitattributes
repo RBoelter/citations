@@ -4,6 +4,10 @@
 # dev-only tooling that has no business in a released plugin package.
 /.github export-ignore
 /.gitattributes export-ignore
+/.gitignore export-ignore
 /.editorconfig export-ignore
+/.php-cs-fixer.php export-ignore
+/phpunit.xml export-ignore
+/tests export-ignore
 /cypress export-ignore
 /.ddev export-ignore
