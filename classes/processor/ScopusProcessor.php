@@ -24,14 +24,14 @@ class ScopusProcessor implements CitationsProcessorInterface
             return ['error' => $data];
         }
 
-        $entry = $data['search-results']['entry'][0] ?? null;
-        if (!is_array($entry) || empty($entry['eid'])) {
+        $entry = $this->mostCited($data['search-results']['entry'] ?? null);
+        if ($entry === null) {
             // Scopus answers an unknown DOI with an entry that only carries
             // "error": "Result set was empty". Not indexed is not zero citations.
             return ['error' => self::ERROR_NOT_INDEXED];
         }
 
-        $count = is_numeric($entry['citedby-count'] ?? null) ? (int) $entry['citedby-count'] : 0;
+        $count = $entry['count'];
         $result = ['count' => $count, 'citations' => []];
 
         if (!empty($settings['showList']) && $count > 0) {
@@ -45,6 +45,29 @@ class ScopusProcessor implements CitationsProcessorInterface
         }
 
         return $result;
+    }
+
+    /**
+     * Scopus can list several records for one DOI: 10.1371/journal.pmed.0020124
+     * gives a 2018 book chapter reprint first (1185 citations) and the 2005
+     * article second (7843). The record with the most citations is the article.
+     *
+     * @return ?array{eid: string, count: int} null when no entry is a record
+     */
+    private function mostCited(mixed $entries): ?array
+    {
+        $best = null;
+        foreach (is_array($entries) ? $entries : [] as $entry) {
+            // An "error" entry ("Result set was empty") has no eid.
+            if (!is_array($entry) || empty($entry['eid']) || !is_scalar($entry['eid'])) {
+                continue;
+            }
+            $count = is_numeric($entry['citedby-count'] ?? null) ? (int) $entry['citedby-count'] : 0;
+            if ($best === null || $count > $best['count']) {
+                $best = ['eid' => (string) $entry['eid'], 'count' => $count];
+            }
+        }
+        return $best;
     }
 
     /**
