@@ -1,0 +1,131 @@
+<?php
+
+declare(strict_types=1);
+
+namespace APP\plugins\generic\citations\tests;
+
+use APP\plugins\generic\citations\classes\processor\CitationsProcessorInterface;
+use APP\plugins\generic\citations\classes\processor\ScopusProcessor;
+use GuzzleHttp\Psr7\Response;
+
+class ScopusProcessorTest extends HttpTestCase
+{
+    private const KEY = 'the-scopus-key';
+
+    private static function found(string $count): Response
+    {
+        return new Response(200, [], json_encode(['search-results' => ['entry' => [['eid' => '2-s2.0-1', 'citedby-count' => $count]]]]));
+    }
+
+    public function testWithoutKeyNothingIsRequestedAndNoCountIsReturned(): void
+    {
+        foreach ([[], ['scopusKey' => ''], ['scopusKey' => '  ']] as $settings) {
+            $processor = new ScopusProcessor($this->http([]));
+
+            $this->assertSame(['error' => CitationsProcessorInterface::ERROR_NOT_CONFIGURED], $processor->process('10.1/x', $settings));
+            $this->assertSame([], $this->history);
+        }
+    }
+
+    public function testTheKeyIsSentAsHeaderAndNeverInTheUrl(): void
+    {
+        $processor = new ScopusProcessor($this->http([self::found('7')]));
+
+        $processor->process('10.1/x', ['scopusKey' => self::KEY]);
+
+        $this->assertSame(self::KEY, $this->request()->getHeaderLine('X-ELS-APIKey'));
+        $this->assertStringNotContainsString(self::KEY, (string) $this->request()->getUri());
+        parse_str($this->request()->getUri()->getQuery(), $query);
+        $this->assertSame('DOI("10.1/x")', $query['query']);
+        $this->assertSame('eid,citedby-count', $query['field']);
+    }
+
+    public function testTheCitedByCountIsReturned(): void
+    {
+        $processor = new ScopusProcessor($this->http([self::found('7')]));
+
+        $this->assertSame(['count' => 7, 'citations' => []], $processor->process('10.1/x', ['scopusKey' => self::KEY]));
+        $this->assertCount(1, $this->history, 'no list request without the list option');
+    }
+
+    public function testAnIndexedArticleWithoutCitationsIsZero(): void
+    {
+        $processor = new ScopusProcessor($this->http([self::found('0')]));
+
+        $this->assertSame(['count' => 0, 'citations' => []], $processor->process('10.1/x', ['scopusKey' => self::KEY, 'showList' => '1']));
+        $this->assertCount(1, $this->history, 'nothing to list');
+    }
+
+    public function testAFailedRequestReturnsNoCount(): void
+    {
+        foreach ([new Response(401, [], '{"error-response":{"error-code":"APIKEY_INVALID"}}'), new Response(500)] as $response) {
+            $processor = new ScopusProcessor($this->http([$response]));
+
+            $result = $processor->process('10.1/x', ['scopusKey' => self::KEY]);
+
+            $this->assertSame(['error' => CitationsProcessorInterface::ERROR_REQUEST_FAILED], $result);
+        }
+    }
+
+    public function testAnUnreadableAnswerReturnsNoCount(): void
+    {
+        $processor = new ScopusProcessor($this->http([new Response(200, [], 'not json')]));
+
+        $this->assertSame(['error' => CitationsProcessorInterface::ERROR_INVALID_RESPONSE], $processor->process('10.1/x', ['scopusKey' => self::KEY]));
+    }
+
+    public function testAnArticleScopusDoesNotKnowReturnsNoCount(): void
+    {
+        $empty = json_encode(['search-results' => ['opensearch:totalResults' => '0', 'entry' => [['@_fa' => 'true', 'error' => 'Result set was empty']]]]);
+        $processor = new ScopusProcessor($this->http([new Response(200, [], $empty)]));
+
+        $this->assertSame(['error' => CitationsProcessorInterface::ERROR_NOT_INDEXED], $processor->process('10.1/x', ['scopusKey' => self::KEY]));
+    }
+
+    public function testTheListIsFetchedWithTheKeyInTheHeader(): void
+    {
+        $list = json_encode(['search-results' => ['entry' => [
+            [
+                'dc:title' => 'Citing <inf>2</inf> paper',
+                'prism:doi' => '10.9/citing',
+                'dc:creator' => 'Doe J.',
+                'prism:coverDate' => '2025-01-01',
+                'prism:publicationName' => 'Journal',
+                'prism:volume' => '4',
+                'prism:issueIdentifier' => '2',
+                'prism:pageRange' => '1-9',
+                'subtypeDescription' => 'Article',
+                'dc:description' => ['ignored'],
+            ],
+            ['error' => 'Result set was empty'],
+        ]]]);
+        $processor = new ScopusProcessor($this->http([self::found('1'), new Response(200, [], $list)]));
+
+        $result = $processor->process('10.1/x', ['scopusKey' => self::KEY, 'showList' => '1']);
+
+        $this->assertSame(1, $result['count']);
+        $this->assertSame([[
+            'title' => 'Citing 2 paper',
+            'doi' => '10.9/citing',
+            'authors' => 'Doe J.',
+            'year' => '2025-01-01',
+            'journal' => 'Journal',
+            'volume' => '4',
+            'issue' => '2',
+            'pages' => '1-9',
+            'type' => 'Article',
+            'source' => 'scopus',
+        ]], $result['citations']);
+        parse_str($this->request(1)->getUri()->getQuery(), $query);
+        $this->assertSame('REF("2-s2.0-1")', $query['query']);
+        $this->assertSame(self::KEY, $this->request(1)->getHeaderLine('X-ELS-APIKey'));
+        $this->assertStringNotContainsString(self::KEY, (string) $this->request(1)->getUri());
+    }
+
+    public function testAFailedListRequestKeepsTheCount(): void
+    {
+        $processor = new ScopusProcessor($this->http([self::found('3'), new Response(500)]));
+
+        $this->assertSame(['count' => 3, 'citations' => []], $processor->process('10.1/x', ['scopusKey' => self::KEY, 'showList' => '1']));
+    }
+}

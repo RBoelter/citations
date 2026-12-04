@@ -2,42 +2,71 @@
 
 namespace APP\plugins\generic\citations\classes\client;
 
-use APP\core\Application;
-use APP\plugins\generic\citations\CitationsPlugin;
+use Closure;
+use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
-use Monolog\Logger;
+use GuzzleHttp\Exception\RequestException;
 
+/**
+ * Fetches a response body from one of the citation services.
+ *
+ * Crossref only accepts its credentials in the query string, so a request URL
+ * can carry a password. Neither the URL nor an exception message (Guzzle puts
+ * the full URL into it) is ever logged: a failure is reported with the service
+ * name and the HTTP status or exception class only.
+ */
 class CitationsHttpClient
 {
-    /** Get data from url
-     * @param string $url url to get data from
-     * @param string $type Response type
-     * @return string Data from url
+    public const CONNECT_TIMEOUT = 5;
+
+    /**
+     * Generous on purpose: Europe PMC's REF search took between 0.1 and 32
+     * seconds for the same query (measured 2026-12-04). The request comes
+     * from the browser asynchronously and its result is cached, so a slow
+     * answer delays only the citation badges, and only for the first visitor.
      */
-    public static function get(string $url, string $type = "text/xml"): string
+    public const TIMEOUT = 45;
+
+    /** @var Closure(string): void */
+    private Closure $log;
+
+    /**
+     * @param callable(string): void $log Receives one line per failed request
+     */
+    public function __construct(private ClientInterface $client, callable $log)
     {
-        $data = '';
-        $httpClient = Application::get()->getHttpClient();
+        $this->log = Closure::fromCallable($log);
+    }
+
+    /**
+     * @param string $service Name of the service, used in the log line
+     * @param array<string, string> $headers
+     *
+     * @return ?string The response body, or null when the request failed or the
+     *                 service did not answer with HTTP 200
+     */
+    public function get(string $service, string $url, array $headers = []): ?string
+    {
         try {
-            $response = $httpClient->request(
-                'GET',
-                $url,
-                [
-                    'headers' => [
-                        'Accept' => $type,
-                        'Content-Type' => $type,
-                        'Cache-Control' => 'no-cache',
-                    ],
-                ]
-            );
-            if ($response->getStatusCode() == 200) {
-                $data = $response->getBody()->getContents();
-            }
+            $response = $this->client->request('GET', $url, [
+                'headers' => $headers + ['Cache-Control' => 'no-cache'],
+                'connect_timeout' => self::CONNECT_TIMEOUT,
+                'timeout' => self::TIMEOUT,
+            ]);
+        } catch (RequestException $e) {
+            $status = $e->getResponse()?->getStatusCode();
+            ($this->log)($service . ' request failed: ' . ($status !== null ? 'HTTP ' . $status : get_class($e)));
+            return null;
         } catch (GuzzleException $e) {
-            $logger = new Logger(CitationsPlugin::class);
-            $logger->debug($e->getMessage());
+            ($this->log)($service . ' request failed: ' . get_class($e));
+            return null;
         }
 
-        return $data;
+        if ($response->getStatusCode() !== 200) {
+            ($this->log)($service . ' request failed: HTTP ' . $response->getStatusCode());
+            return null;
+        }
+
+        return (string) $response->getBody();
     }
 }
