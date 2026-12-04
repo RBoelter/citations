@@ -39,25 +39,22 @@ msgid "plugins.generic.citations.scopus"
 msgstr "Scopus API Zugangsdaten"
 
 msgid "plugins.generic.citations.scopus.desc"
-msgstr "Um Zitationsstatistiken von Scopus abrufen zu benötigen Sie einen API-Key. Falls Sie noch keinen haben, dann können Sie <a href=\"https://dev.elsevier.com/sc_apis.html\" target=\"_blank\">hier</a> einen Key beantragen.(kostenlos)"
+msgstr "Scopus benötigt einen API-Key, den Sie bei <a href=\"https://dev.elsevier.com/sc_apis.html\" target=\"_blank\">Elsevier</a> beantragen können. Für die nicht-kommerzielle Nutzung ist er kostenlos, liefert Scopus-Daten aber erst, wenn Elsevier Ihren Zugang freigeschaltet hat."
 
 msgid "plugins.generic.citations.scopus.key"
 msgstr "Tragen Sie hier Ihren Scopus API Key ein."
 
 msgid "plugins.generic.citations.crossref"
-msgstr "CrossRef API Zugansdaten"
+msgstr "Crossref-Zugangsdaten"
 
 msgid "plugins.generic.citations.crossref.desc"
-msgstr ""
-	   "Um Zugangsdaten für die Crossref API zu bekommen muss man sein <a href=\"https://www.crossref.org/membership/\" target=\"_blank\">Mitglied</a> von Crossref sein. Dies ist mit <a href=\"https://www.crossref.org/fees/\" target=\"_blank\">Kosten</a> verbunden."
-       "<br />Wenn Sie Crossref Mitglied sind, dann tragen Sie hier Ihre Zugansdaten ein."
-       "<br /><strong>Der Cited-by-Dienst muss nicht mehr bei Crossref angefragt werden – er ist standardmäßig für alle freigeschaltet.</strong>"
+msgstr "Crossref liefert die Liste der zitierenden Werke nur seinen <a href=\"https://www.crossref.org/membership/\" target=\"_blank\">Mitgliedern</a> (die Mitgliedschaft ist <a href=\"https://www.crossref.org/fees/\" target=\"_blank\">kostenpflichtig</a>, der Cited-by-Dienst selbst kostet nichts extra). Tragen Sie die Crossref-Zugangsdaten für das DOI-Präfix Ihrer Zeitschrift ein, mit denen Sie sich auch auf doi.crossref.org anmelden:<br />- persönlicher Login: Ihre E-Mail-Adresse, ein Schrägstrich und die Rolle, z. B. <code>name@example.org/meinerolle</code>. Ohne Rolle lehnt Crossref die Anmeldung ab.<br />- gemeinsamer Rollen-Login: nur der Name der Rolle."
 
 msgid "plugins.generic.citations.crossref.name"
-msgstr "Tragen Sie hier Ihren Crossref API Benutzernamen ein."
+msgstr "Benutzername: E-Mail/Rolle (z. B. name@example.org/meinerolle) oder Name der Rolle"
 
 msgid "plugins.generic.citations.crossref.pwd"
-msgstr "Tragen Sie hier Ihren Crossref API Passwort ein."
+msgstr "Passwort"
 
 msgid "plugins.generic.citations.scopus.stored"
 msgstr "Ein Scopus API Key ist gespeichert. Lassen Sie das Feld leer, um ihn zu behalten."

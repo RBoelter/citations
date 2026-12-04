@@ -39,25 +39,22 @@ msgid "plugins.generic.citations.scopus"
 msgstr "Scopus"
 
 msgid "plugins.generic.citations.scopus.desc"
-msgstr "In order to retrieve citation statistics from Scopus you need an API key. If you don't have an API key yet, you can request one <a href=\"https://dev.elsevier.com/sc_apis.html\" target=\"_blank\">here</a> (free of charge)"
+msgstr "Scopus needs an API key, which you can request at <a href=\"https://dev.elsevier.com/sc_apis.html\" target=\"_blank\">Elsevier</a>. Keys are free for non-commercial use, but return Scopus data only once Elsevier has enabled your access."
 
 msgid "plugins.generic.citations.scopus.key"
 msgstr "Enter here the Scopus API Key."
 
 msgid "plugins.generic.citations.crossref"
-msgstr "CrossRef"
+msgstr "Crossref"
 
 msgid "plugins.generic.citations.crossref.desc"
-msgstr ""
-	"To get access to Crossref you have to be a <a href=\"https://www.crossref.org/membership/\" target=\"_blank\">member</a> of Crossref. This is associated with <a href=\"https://www.crossref.org/fees/\" target=\"_blank\">fees</a>."
-	"<br />If you are a member of Crossref, please enter your credentials here."
-	"<br /><strong>The Cited-by service no longer needs to be requested - it is enabled for everyone.</strong>"
+msgstr "Crossref lists the works citing your articles to its <a href=\"https://www.crossref.org/membership/\" target=\"_blank\">members</a> only (membership has <a href=\"https://www.crossref.org/fees/\" target=\"_blank\">fees</a>; the Cited-by service itself has no extra charge). Enter the Crossref credentials for your journal's DOI prefix, the ones you use to log in at doi.crossref.org:<br />- personal login: your e-mail address, a slash and the role, e.g. <code>name@example.org/myrole</code>. Without the role, Crossref refuses the login.<br />- shared role login: the role name alone."
 
 msgid "plugins.generic.citations.crossref.name"
-msgstr "Enter here the Crossref username."
+msgstr "User name: e-mail/role (e.g. name@example.org/myrole) or role name"
 
 msgid "plugins.generic.citations.crossref.pwd"
-msgstr "Enter here the Crossref password."
+msgstr "Password"
 
 msgid "plugins.generic.citations.scopus.stored"
 msgstr "A Scopus API key is stored. Leave the field empty to keep it."
