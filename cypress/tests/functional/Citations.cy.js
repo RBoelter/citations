@@ -98,6 +98,50 @@ describe('Scopus/Crossref Plugin tests', function () {
 		});
 	});
 
+	// PKP's test data has no published article with a DOI, so the plugin's real
+	// template, style and script are rendered into a page, and the citations
+	// address answers with a fixed result.
+	function renderCitations(content) {
+		const base = Cypress.config('baseUrl').replace(/\/$/, '') + '/plugins/generic/citations/';
+		cy.intercept('GET', '**/citations-stub', {body: {status: true, content: content}}).as('citations');
+		cy.visit('index.php/publicknowledge');
+		cy.readFile('plugins/generic/citations/templates/citations.tpl').then(template => {
+			const html = template
+				.replace(/\{\*[\s\S]*?\*\}/g, '')
+				.replace(/\{if [\s\S]*?\{\/if\}/g, '')
+				.replace(/\{url [^}]*\}/g, '/citations-stub')
+				.replace(/\{\$citationsImagePath[^}]*\}/g, base + 'images/')
+				.replace(/\{\$citationsDoi[^}]*\}/g, '10.1234%2Fexample');
+			cy.document().then(doc => {
+				doc.body.innerHTML = '<link rel="stylesheet" href="' + base + 'css/citations.css">' + html;
+				const script = doc.createElement('script');
+				script.src = base + 'js/citations.js';
+				doc.body.appendChild(script);
+			});
+		});
+		cy.wait('@citations');
+	}
+
+	it('Shows the Europe PMC and Google Scholar links without numbers when totals are off', function () {
+		// What the server sends with "Enable total number of citations" unticked.
+		renderCitations({crossref: {citations: []}, scopus: {citations: []}, europepmc: [], google: true});
+
+		cy.get('.citations-count-europepmc').should('be.visible');
+		cy.get('.citations-count-europepmc .badge_total').should('have.text', '');
+		cy.get('.citations-count-google').should('be.visible');
+		cy.get('.citations-count-crossref').should('not.be.visible');
+		cy.get('.citations-count-scopus').should('not.be.visible');
+	});
+
+	it('Shows the numbers when totals are on', function () {
+		renderCitations({crossref: {count: 2, citations: []}, europepmc: {count: 5}});
+
+		cy.get('.citations-count-crossref').should('be.visible').find('.badge_total').should('have.text', '2');
+		cy.get('.citations-count-europepmc').should('be.visible').find('.badge_total').should('have.text', '5');
+		cy.get('.citations-count-scopus').should('not.be.visible');
+		cy.get('.citations-count-google').should('not.be.visible');
+	});
+
 	it('Serves citations only for the journal\'s own published articles', function () {
 		const endpoint = 'index.php/publicknowledge/citations/get';
 		const rejected = {
