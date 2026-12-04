@@ -66,8 +66,45 @@ class CrossrefProcessorTest extends HttpTestCase
             'type' => 'Article',
         ], $result['citations'][0]);
         $this->assertSame('Book', $result['citations'][1]['type']);
+        $this->assertSame(['A book', 'A series'], [$result['citations'][1]['title'], $result['citations'][1]['journal']], 'a book without chapter title is the cited work');
         $this->assertSame('10.5555/citing.two', $result['citations'][1]['doi']);
         $this->assertSame('', $result['citations'][1]['authors'], 'no contributor list');
+    }
+
+    public function testListsEveryTypeOfCitingWork(): void
+    {
+        // Crossref's schema has seven types; a real answer for one article held
+        // 7 conf_cite and 1 dissertation_cite next to its journal articles.
+        $processor = new CrossrefProcessor($this->http([new Response(200, [], self::fixture('crossref-all-types.xml'))]));
+
+        $result = $processor->process('10.1234/cited', self::SETTINGS);
+
+        $this->assertSame(6, $result['count']);
+        $this->assertSame([
+            ['A Chapter', 'A Handbook', 'Book', '10.5555/chapter', 'Ann Author', '2019', '44'],
+            ['A Paper', 'Proceedings of a Conference', 'Conference Paper', '10.5555/paper', '', '2023', '123'],
+            ['A Thesis', 'A University', 'Dissertation', '10.5555/thesis', '', '2019', ''],
+            ['A Report', 'Working Papers', 'Report', '10.5555/report', '', '2020', ''],
+            ['A Standard', 'A Standards Body', 'Standard', '10.5555/standard', '', '2021', ''],
+            ['A Dataset', 'A Repository', 'Dataset', '10.5555/dataset', '', '2022', ''],
+        ], array_map(
+            fn (array $c): array => [$c['title'], $c['journal'], $c['type'], $c['doi'], $c['authors'], $c['year'], $c['pages']],
+            $result['citations']
+        ));
+    }
+
+    public function testAForwardLinkIsListedOnceLikeItIsCountedOnce(): void
+    {
+        $body = '<crossref_result xmlns="http://www.crossref.org/qrschema/2.0"><query_result><body><forward_link>'
+            . '<journal_cite><article_title>First</article_title><doi>10.5555/a</doi></journal_cite>'
+            . '<book_cite><chapter_title>Second</chapter_title><doi>10.5555/a</doi></book_cite>'
+            . '</forward_link></body></query_result></crossref_result>';
+        $processor = new CrossrefProcessor($this->http([new Response(200, [], $body)]));
+
+        $result = $processor->process('10.1234/cited', self::SETTINGS);
+
+        $this->assertSame(1, $result['count']);
+        $this->assertSame(['First'], array_column($result['citations'], 'title'));
     }
 
     public function testMarkupAsChildElementsKeepsItsText(): void
