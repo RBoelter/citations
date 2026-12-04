@@ -19,5 +19,8 @@ if [ -f "$PLUGIN_PATH/phpunit.xml" ]; then
   (cd "$PLUGIN_PATH" && php ../../../lib/pkp/lib/vendor/bin/phpunit)
 fi
 
-npx cypress run --headless --browser chrome \
+# pkp-github-actions sets PKP_CYPRESS_BROWSER to a Chrome that Cypress 12 can
+# drive (Chrome 158 breaks it, pkp/pkp-lib#13907); the runner's own Chrome is
+# only the fallback for older versions of the action.
+npx cypress run --headless --browser "${PKP_CYPRESS_BROWSER:-chrome}" \
   --config '{"specPattern":["plugins/generic/citations/cypress/tests/functional/*.cy.js"]}'
