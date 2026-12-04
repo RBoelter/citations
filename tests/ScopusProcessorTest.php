@@ -86,7 +86,7 @@ class ScopusProcessorTest extends HttpTestCase
     {
         $list = json_encode(['search-results' => ['entry' => [
             [
-                'dc:title' => 'Citing <inf>2</inf> paper',
+                'dc:title' => 'Citing <inf>2</inf> paper, p<0.05 and n>3',
                 'prism:doi' => '10.9/citing',
                 'dc:creator' => 'Doe J.',
                 'prism:coverDate' => '2025-01-01',
@@ -105,7 +105,7 @@ class ScopusProcessorTest extends HttpTestCase
 
         $this->assertSame(1, $result['count']);
         $this->assertSame([[
-            'title' => 'Citing 2 paper',
+            'title' => 'Citing 2 paper, p<0.05 and n>3',
             'doi' => '10.9/citing',
             'authors' => 'Doe J.',
             'year' => '2025-01-01',

@@ -70,7 +70,7 @@ class ScopusProcessor implements CitationsProcessorInterface
 
     private function mapScopusCitationResult(array $citation): array
     {
-        $text = fn (string $key): string => is_scalar($citation[$key] ?? null) ? trim(strip_tags((string) $citation[$key])) : '';
+        $text = fn (string $key): string => is_scalar($citation[$key] ?? null) ? CitationText::plain((string) $citation[$key]) : '';
 
         return [
             'title' => $text('dc:title'),
