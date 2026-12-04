@@ -41,6 +41,19 @@ class CitationsHttpClientTest extends HttpTestCase
         $this->assertStringNotContainsString('example.org', $this->log[0]);
     }
 
+    public function testAnInvalidHeaderValueIsLoggedWithoutTheValue(): void
+    {
+        // A key with a line break makes Guzzle refuse to build the request,
+        // with an exception that quotes the header value.
+        $http = $this->http([new Response(200, [], 'never sent')]);
+
+        $this->assertNull($http->get('Scopus', 'https://example.org/', ['X-ELS-APIKey' => "topsecret\nkey"]));
+        $this->assertSame([], $this->history, 'nothing was sent');
+        $this->assertCount(1, $this->log);
+        $this->assertStringContainsString('Scopus request failed: ', $this->log[0]);
+        $this->assertStringNotContainsString('topsecret', $this->log[0]);
+    }
+
     public function testASuccessStatusOtherThan200CountsAsFailure(): void
     {
         $http = $this->http([new Response(204)]);

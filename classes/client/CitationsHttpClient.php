@@ -4,8 +4,8 @@ namespace APP\plugins\generic\citations\classes\client;
 
 use Closure;
 use GuzzleHttp\ClientInterface;
-use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\RequestException;
+use Throwable;
 
 /**
  * Fetches a response body from one of the citation services.
@@ -23,7 +23,8 @@ class CitationsHttpClient
      * Generous on purpose: Europe PMC's REF search took between 0.1 and 32
      * seconds for the same query (measured 2026-12-04). The request comes
      * from the browser asynchronously and its result is cached, so a slow
-     * answer delays only the citation badges, and only for the first visitor.
+     * answer delays the citation badges (all of them: they arrive in one
+     * response) for the visitor who triggers a refresh, not the article page.
      */
     public const TIMEOUT = 45;
 
@@ -57,7 +58,10 @@ class CitationsHttpClient
             $status = $e->getResponse()?->getStatusCode();
             ($this->log)($service . ' request failed: ' . ($status !== null ? 'HTTP ' . $status : get_class($e)));
             return null;
-        } catch (GuzzleException $e) {
+        } catch (Throwable $e) {
+            // Not only GuzzleException: building the request throws a plain
+            // InvalidArgumentException whose message quotes an invalid header
+            // value, which may be the Scopus API key.
             ($this->log)($service . ' request failed: ' . get_class($e));
             return null;
         }
@@ -67,6 +71,11 @@ class CitationsHttpClient
             return null;
         }
 
-        return (string) $response->getBody();
+        try {
+            return (string) $response->getBody();
+        } catch (Throwable $e) {
+            ($this->log)($service . ' request failed: ' . get_class($e));
+            return null;
+        }
     }
 }
