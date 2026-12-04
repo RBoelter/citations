@@ -52,7 +52,7 @@ class CitationsSettingsForm extends Form
      */
     public function initData(): void
     {
-        $data = $this->plugin->getCitationSettings($this->getContextId());
+        $data = $this->plugin->getCitationSettings($this->contextId);
         foreach (self::PLUGIN_VARS as $var) {
             if (array_key_exists($var, $data) && !array_key_exists($var, StoredSecrets::FIELDS)) {
                 $this->setData($var, $data[$var]);
@@ -79,7 +79,7 @@ class CitationsSettingsForm extends Form
      */
     public function fetch($request, $template = null, $display = false): ?string
     {
-        $stored = StoredSecrets::storedFlags($this->plugin->getCitationSettings($this->getContextId()));
+        $stored = StoredSecrets::storedFlags($this->plugin->getCitationSettings($this->contextId));
         $templateMgr = TemplateManager::getManager($request);
         $templateMgr->assign([
             'pluginName' => $this->plugin->getName(),
@@ -94,7 +94,7 @@ class CitationsSettingsForm extends Form
      */
     public function execute(...$args)
     {
-        $contextId = $this->getContextId();
+        $contextId = $this->contextId;
         $input = [];
         foreach (array_merge(self::PLUGIN_VARS, array_values(StoredSecrets::FIELDS)) as $var) {
             $input[$var] = $this->getData($var);
@@ -109,10 +109,5 @@ class CitationsSettingsForm extends Form
             ['contents' => __('common.changesSaved')]
         );
         return parent::execute(...$args);
-    }
-
-    private function getContextId(): int
-    {
-        return (int) Application::get()->getRequest()->getContext()?->getId();
     }
 }
