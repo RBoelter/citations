@@ -16,9 +16,6 @@
 
 $ojsRoot = dirname(__DIR__, 3);
 
-$rules = include $ojsRoot . '/lib/pkp/.php_cs_rules';
-require_once $ojsRoot . '/lib/pkp/classes/dev/fixers/bootstrap.php';
-
 $finder = PhpCsFixer\Finder::create()
     ->in(__DIR__)
     ->name('*.php')
@@ -26,7 +23,16 @@ $finder = PhpCsFixer\Finder::create()
     ->ignoreVCS(true)
     ->exclude(['cypress', 'css', 'images', 'js', 'locale', 'templates']);
 
-return (new PhpCsFixer\Config())
-    ->setRules($rules)
-    ->registerCustomFixers(new PKP\dev\fixers\Fixers())
+$config = (new PhpCsFixer\Config())
+    ->setRules(include $ojsRoot . '/lib/pkp/.php_cs_rules')
     ->setFinder($finder);
+
+// PKP's own fixers (PKP/hookfixer) came with OJS 3.5; the 3.4 ruleset does
+// not use them, so the same file serves both lines.
+$pkpFixers = $ojsRoot . '/lib/pkp/classes/dev/fixers/bootstrap.php';
+if (is_file($pkpFixers)) {
+    require_once $pkpFixers;
+    $config->registerCustomFixers(new PKP\dev\fixers\Fixers());
+}
+
+return $config;
