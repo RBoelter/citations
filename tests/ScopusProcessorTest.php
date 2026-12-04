@@ -74,6 +74,38 @@ class ScopusProcessorTest extends HttpTestCase
         $this->assertSame(['error' => CitationsProcessorInterface::ERROR_INVALID_RESPONSE], $processor->process('10.1/x', ['scopusKey' => self::KEY]));
     }
 
+    public function testOfSeveralRecordsForTheDoiTheMostCitedIsUsed(): void
+    {
+        // As Scopus answers for 10.1371/journal.pmed.0020124: a book chapter reprint first, the article second.
+        $records = json_encode(['search-results' => ['entry' => [
+            ['eid' => '2-s2.0-reprint', 'citedby-count' => '1185'],
+            ['eid' => '2-s2.0-article', 'citedby-count' => '7843'],
+            ['eid' => '2-s2.0-other', 'citedby-count' => '12'],
+            ['error' => 'not a record', 'citedby-count' => '99999'],
+        ]]]);
+        $processor = new ScopusProcessor($this->http([new Response(200, [], $records), new Response(200, [], '{}')]));
+
+        $result = $processor->process('10.1/x', ['scopusKey' => self::KEY, 'showList' => '1']);
+
+        $this->assertSame(7843, $result['count']);
+        parse_str($this->request(1)->getUri()->getQuery(), $query);
+        $this->assertSame('REF("2-s2.0-article")', $query['query'], 'the list belongs to the same record');
+    }
+
+    public function testOnTiedCountsTheFirstRecordIsUsed(): void
+    {
+        $records = json_encode(['search-results' => ['entry' => [
+            ['eid' => '2-s2.0-first', 'citedby-count' => '5'],
+            ['eid' => '2-s2.0-second', 'citedby-count' => '5'],
+        ]]]);
+        $processor = new ScopusProcessor($this->http([new Response(200, [], $records), new Response(200, [], '{}')]));
+
+        $processor->process('10.1/x', ['scopusKey' => self::KEY, 'showList' => '1']);
+
+        parse_str($this->request(1)->getUri()->getQuery(), $query);
+        $this->assertSame('REF("2-s2.0-first")', $query['query']);
+    }
+
     public function testAnArticleScopusDoesNotKnowReturnsNoCount(): void
     {
         $empty = json_encode(['search-results' => ['opensearch:totalResults' => '0', 'entry' => [['@_fa' => 'true', 'error' => 'Result set was empty']]]]);
