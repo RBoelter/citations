@@ -2,93 +2,65 @@
 
 namespace APP\plugins\generic\citations\classes;
 
+use APP\facades\Repo;
 use APP\handler\Handler;
-
-use APP\plugins\generic\citations\classes\processor\CrossrefProcessor;
-use APP\plugins\generic\citations\classes\processor\EuropePmcProcessor;
-use APP\plugins\generic\citations\classes\processor\ScopusProcessor;
+use APP\plugins\generic\citations\CitationsPlugin;
 use PKP\core\JSONMessage;
 use PKP\core\PKPRequest;
-use PKP\plugins\PluginRegistry;
+use PKP\submission\PKPSubmission;
 
 class CitationsHandler extends Handler
 {
+    public function __construct(private CitationsPlugin $plugin)
+    {
+        parent::__construct();
+    }
 
-    /** This function can be called via <HOST>/index.php/<journal>/citations/get?doi=<doi> and returns the citations as JSON
-     * @param array $args The request arguments
+    /**
+     * Returns the citations of one of the journal's published articles as
+     * JSON: <HOST>/index.php/<journal>/citations/get/<submissionId>
+     *
+     * The DOI is read from the article, never taken from the request. The
+     * services are asked with the journal's own credentials, so this endpoint
+     * must not query them for an arbitrary DOI.
+     *
+     * @param array $args The request arguments; the first is the submission id
      * @param PKPRequest $request The request
+     *
      * @return JSONMessage The JSON response
      */
     public function get(array $args, PKPRequest $request): JSONMessage
     {
-        $doi = $request->getUserVars()['doi'] ?? null;
-        $settings = $this->loadSettings($request);
-
-        if (empty($doi) || empty($settings)) {
-            return new JSONMessage(false, empty($settings) ? 'Missing settings' : 'Missing DOI');
-        }
-        if ('all' === $settings['provider'] || 'crossref' === $settings['provider']) {
-            $crossrefProcessor = new CrossrefProcessor();
-            $result['crossref'] = $crossrefProcessor->process($doi, $settings);
-        }
-        if ('all' === $settings['provider'] || 'scopus' === $settings['provider']) {
-            $scopusProcessor = new ScopusProcessor();
-            $result['scopus'] = $scopusProcessor->process($doi, $settings);
-        }
-        if (!empty($settings['showPmc'])) {
-            $europePmcProcessor = new EuropePmcProcessor();
-            $result['europepmc'] = $europePmcProcessor->process($doi, $settings);
-        }
-        if (!empty($settings['showGoogle'])) {
-            $result['google'] = $settings['showGoogle'];
-        }
-        if (!empty($result['crossref']['citations']) && !empty($result['scopus']['citations'])) {
-            $result['scopus']['citations'] = $this->removeDoubletsFromScopus($result['crossref']['citations'], $result['scopus']['citations']);
+        $context = $request->getContext();
+        if ($context === null) {
+            return new JSONMessage(false, 'Missing context');
         }
 
-        return new JSONMessage(!empty($result), !empty($result) ? $result : null);
+        $submissionId = $args[0] ?? '';
+        if (!is_string($submissionId) || !ctype_digit($submissionId)) {
+            return new JSONMessage(false, 'Missing submission');
+        }
+
+        $submission = Repo::submission()->get((int) $submissionId, $context->getId());
+        if ($submission === null
+            || (int) $submission->getData('contextId') !== (int) $context->getId()
+            || (int) $submission->getData('status') !== PKPSubmission::STATUS_PUBLISHED) {
+            return new JSONMessage(false, 'Unknown submission');
+        }
+
+        $doi = (string) $submission->getStoredPubId('doi');
+        if ($doi === '') {
+            return new JSONMessage(false, 'Missing DOI');
+        }
+
+        $settings = $this->plugin->getCitationSettings($context->getId());
+        if (empty($settings)) {
+            return new JSONMessage(false, 'Missing settings');
+        }
+
+        $result = $this->plugin->createCitationsService()
+            ->citations($context->getId(), $submission->getId(), $doi, $settings);
+
+        return new JSONMessage(true, $result);
     }
-
-    /** Loads the plugin settings
-     * @param PKPRequest $request The request
-     * @return array The settings
-     */
-    private function loadSettings(PKPRequest $request): array
-    {
-        $plugin = PluginRegistry::getPlugin('generic', 'citationsplugin');
-        $contextId = $request->getContext()->getId();
-        if (null !== $contextId) {
-            return json_decode($plugin->getSetting($contextId, 'settings') ?? [], true);
-        } else {
-            return json_decode('', true);
-        }
-    }
-
-    /** checks if the doi of a scopus citation is already in the crossref citations and removes it if so
-     * @param array $crossrefCitations The Crossref citations
-     * @param array $scopusCitations The Scopus citations
-     * @return array The Scopus citations without doublets
-     */
-    private function removeDoubletsFromScopus(array $crossrefCitations, array $scopusCitations): array
-    {
-        $result = [];
-        foreach ($scopusCitations as $scopusCitation) {
-            $found = false;
-            foreach ($crossrefCitations as $crossrefCitation) {
-                if (!empty($scopusCitation['doi'])
-                    && !empty($crossrefCitation['doi'])
-                    && strtolower(trim($scopusCitation['doi'])) === strtolower(trim($crossrefCitation['doi']))) {
-                    $found = true;
-                    break;
-                }
-            }
-            if (!$found) {
-                $result[] = $scopusCitation;
-            }
-        }
-        return $result;
-    }
-
-
 }
-

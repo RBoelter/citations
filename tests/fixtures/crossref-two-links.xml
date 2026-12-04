@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<crossref_result xmlns="http://www.crossref.org/qrschema/2.0" version="2.0">
+  <query_result>
+    <head>
+      <email_address>someone@example.org</email_address>
+      <doi_batch_id>none</doi_batch_id>
+    </head>
+    <body>
+      <forward_link doi="10.1234/cited">
+        <journal_cite fl_count="0">
+          <issn type="print">1234-5678</issn>
+          <journal_title>Journal of &lt;i&gt;Tests&lt;/i&gt;</journal_title>
+          <article_title>A study of &lt;i&gt;E. coli&lt;/i&gt;</article_title>
+          <contributors>
+            <contributor first-author="false" sequence="additional" contributor_role="author">
+              <given_name>Bob</given_name>
+              <surname>Second</surname>
+            </contributor>
+            <contributor first-author="true" sequence="first" contributor_role="author">
+              <given_name>Alice</given_name>
+              <surname>First</surname>
+            </contributor>
+          </contributors>
+          <volume>12</volume>
+          <issue>3</issue>
+          <first_page>45</first_page>
+          <year>2024</year>
+          <doi type="journal_article">10.5555/citing.one</doi>
+        </journal_cite>
+      </forward_link>
+      <forward_link doi="10.1234/cited">
+        <book_cite fl_count="0">
+          <volume_title>A book</volume_title>
+          <series_title>A series</series_title>
+          <year>2023</year>
+          <doi type="book_content">10.5555/citing.two</doi>
+        </book_cite>
+      </forward_link>
+    </body>
+  </query_result>
+</crossref_result>
