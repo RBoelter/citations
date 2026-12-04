@@ -21,6 +21,16 @@ class EuropePmcProcessorTest extends HttpTestCase
         $this->assertSame('xml', $query['format']);
     }
 
+    public function testADoiThatWouldBreakOutOfTheQuotedTermIsNotSearched(): void
+    {
+        foreach (['x" OR TITLE:"climate', '10.1/a\\'] as $doi) {
+            $processor = new EuropePmcProcessor($this->http([]));
+
+            $this->assertSame(['error' => CitationsProcessorInterface::ERROR_NOT_INDEXED], $processor->process($doi, []), $doi);
+            $this->assertSame([], $this->history, $doi);
+        }
+    }
+
     public function testAFailedRequestReturnsNoCount(): void
     {
         $processor = new EuropePmcProcessor($this->http([new Response(503)]));

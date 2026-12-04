@@ -18,6 +18,9 @@ class ScopusProcessor implements CitationsProcessorInterface
         if ($apiKey === '' || $doi === '') {
             return ['error' => self::ERROR_NOT_CONFIGURED];
         }
+        if (!QuotedTerm::canQuote($doi)) {
+            return ['error' => self::ERROR_NOT_INDEXED];
+        }
 
         $data = $this->search('DOI("' . $doi . '")', $apiKey, '&field=eid,citedby-count');
         if (!is_array($data)) {
@@ -59,7 +62,7 @@ class ScopusProcessor implements CitationsProcessorInterface
         $best = null;
         foreach (is_array($entries) ? $entries : [] as $entry) {
             // An "error" entry ("Result set was empty") has no eid.
-            if (!is_array($entry) || empty($entry['eid']) || !is_scalar($entry['eid'])) {
+            if (!is_array($entry) || empty($entry['eid']) || !is_scalar($entry['eid']) || !QuotedTerm::canQuote((string) $entry['eid'])) {
                 continue;
             }
             $count = is_numeric($entry['citedby-count'] ?? null) ? (int) $entry['citedby-count'] : 0;

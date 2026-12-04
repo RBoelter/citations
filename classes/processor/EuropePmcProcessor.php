@@ -35,6 +35,9 @@ class EuropePmcProcessor implements CitationsProcessorInterface
         if ($doi === '') {
             return ['error' => self::ERROR_NOT_CONFIGURED];
         }
+        if (!QuotedTerm::canQuote($doi)) {
+            return ['error' => self::ERROR_NOT_INDEXED];
+        }
 
         $url = sprintf(self::PMC_API_URL, rawurlencode(sprintf('REF:"%s"', $doi)));
         $data = $this->http->get('Europe PMC', $url, ['Accept' => 'application/xml']);
