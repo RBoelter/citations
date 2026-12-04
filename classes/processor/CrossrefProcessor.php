@@ -63,94 +63,87 @@ class CrossrefProcessor implements CitationsProcessorInterface
         return $xml === false ? null : $xml;
     }
 
-    /** Extracts the citations from the XML
-     * @param SimpleXMLElement $elementList The List of XML elements
-     *
-     * @return array The citations
+    /**
+     * The citing-work types of a forward link, from
+     * https://data.crossref.org/schemas/crossref_query_output2.0.xsd: the label,
+     * the elements that can hold the work's title and the elements that can
+     * hold its container (journal, book, proceedings, institution), each in
+     * order of preference. A book chapter's container is the book; a book
+     * without a chapter title is the cited work itself, inside its series.
+     */
+    private const TYPES = [
+        'journal_cite' => ['Article', ['article_title'], ['journal_title']],
+        'book_cite' => ['Book', ['chapter_title', 'volume_title'], ['volume_title', 'series_title']],
+        'conf_cite' => ['Conference Paper', ['paper_title', 'volume_title'], ['volume_title', 'series_title']],
+        'dissertation_cite' => ['Dissertation', ['title'], ['institution_name']],
+        'report_cite' => ['Report', ['volume_title'], ['series_title', 'institution_name']],
+        'standard_cite' => ['Standard', ['volume_title'], ['series_title', 'institution_name']],
+        'database_cite' => ['Dataset', ['title'], ['institution_name']],
+    ];
+
+    /**
+     * @return array The citations, one per forward link of a known type
      */
     private function extractCitationsFromXMLList(SimpleXMLElement $elementList): array
     {
         $result = [];
         foreach ($elementList as $item) {
-            if ($item->{'journal_cite'}) {
-                $result[] = $this->getArticleCite($item, 'journal_cite');
-            } elseif ($item->{'book_cite'}) {
-                $result[] = $this->getArticleCite($item, 'book_cite');
+            foreach ($item->children() as $cite) {
+                if (isset(self::TYPES[$cite->getName()])) {
+                    $result[] = $this->citation($cite, ...self::TYPES[$cite->getName()]);
+                    break;
+                }
             }
         }
         return $result;
     }
 
-    /** Extracts the citation data from the XML
-     * @param SimpleXMLElement $item The XML element
-     * @param string $type The type of the citation
-     *
-     * @return array The citation data
+    /**
+     * @param string[] $titleElements
+     * @param string[] $containerElements
      */
-    public function getArticleCite(SimpleXMLElement $item, string $type): array
+    private function citation(SimpleXMLElement $cite, string $label, array $titleElements, array $containerElements): array
     {
-        return array_merge(
-            $this->extractBookOrArticleTitle($item, $type),
-            $this->extractDoi($item, $type),
-            $this->extractAuthorList($item, $type),
-            $this->extractRemainingCitationData($item, $type),
-            ['type' => $type === 'book_cite' ? 'Book' : 'Article']
-        );
+        [$titleElement, $title] = self::first($cite, $titleElements);
+        [, $container] = self::first($cite, array_diff($containerElements, [$titleElement]));
+
+        return [
+            'title' => $title,
+            'journal' => $container,
+            // Every type has exactly one <doi>; its type attribute is optional.
+            'doi' => self::text($cite->{'doi'}),
+            'authors' => $this->extractAuthorList($cite),
+            'year' => self::text($cite->{'year'}),
+            'volume' => self::text($cite->{'volume'}),
+            'issue' => self::text($cite->{'issue'}),
+            'pages' => self::text($cite->{'first_page'}),
+            'source' => 'crossref',
+            'type' => $label,
+        ];
     }
 
-    /** Extracts the titles of the book or article from the XML
-     * @param SimpleXMLElement $item The XML element
-     * @param string $type The type of the citation
+    /**
+     * @param string[] $elements
      *
-     * @return array The titles
+     * @return array{?string, string} The first element of the list that has text, and its text
      */
-    private function extractBookOrArticleTitle(SimpleXMLElement $item, string $type): array
+    private static function first(SimpleXMLElement $cite, array $elements): array
     {
-        switch ($type) {
-            case 'book_cite':
-                return [
-                    'title' => self::text($item->{$type}->{'volume_title'}),
-                    'journal' => self::text($item->{$type}->{'series_title'}),
-                ];
-            case 'journal_cite':
-                return [
-                    'title' => self::text($item->{$type}->{'article_title'}),
-                    'journal' => self::text($item->{$type}->{'journal_title'}),
-                ];
-            default:
-                return ['title' => '', 'journal' => ''];
-        }
-    }
-
-    /** Extracts the DOI from the XML
-     * @param SimpleXMLElement $item The XML element
-     * @param string $type The type of the citation
-     *
-     * @return array The DOI
-     */
-    private function extractDoi(SimpleXMLElement $item, string $type): array
-    {
-        $result['doi'] = '';
-        foreach ($item->{$type}->{'doi'} as $doi) {
-            if ($doi['type'] == 'journal_article' || $doi['type'] == 'book_content') {
-                $result['doi'] = self::text($doi);
+        foreach ($elements as $element) {
+            $text = self::text($cite->{$element});
+            if ($text !== '') {
+                return [$element, $text];
             }
         }
-        return $result;
+        return [null, ''];
     }
 
-    /** Extracts the authors from the XML
-     * @param SimpleXMLElement $item The XML element
-     * @param string $type The type of the citation
-     *
-     * @return array The authors
-     */
-    private function extractAuthorList(SimpleXMLElement $item, string $type): array
+    private function extractAuthorList(SimpleXMLElement $cite): string
     {
         $names = [];
         // A citation without a contributor list (books often have none) has no
         // <contributors> element at all.
-        $contributors = $item->{$type}->{'contributors'}->{'contributor'} ?? [];
+        $contributors = $cite->{'contributors'}->{'contributor'} ?? [];
         foreach ($contributors as $contributor) {
             $name = trim(self::text($contributor->{'given_name'}) . ' ' . self::text($contributor->{'surname'}));
             if ($name === '') {
@@ -162,24 +155,7 @@ class CrossrefProcessor implements CitationsProcessorInterface
                 $names[] = $name;
             }
         }
-        return ['authors' => implode(', ', $names)];
-    }
-
-    /** Extracts the remaining citation data from the XML
-     * @param SimpleXMLElement $item The XML element
-     * @param string $type The type of the citation
-     *
-     * @return string[] The remaining citation data
-     */
-    private function extractRemainingCitationData(SimpleXMLElement $item, string $type): array
-    {
-        return [
-            'year' => self::text($item->{$type}->{'year'}),
-            'volume' => self::text($item->{$type}->{'volume'}),
-            'issue' => self::text($item->{$type}->{'issue'}),
-            'pages' => self::text($item->{$type}->{'first_page'}),
-            'source' => 'crossref',
-        ];
+        return implode(', ', $names);
     }
 
     /**

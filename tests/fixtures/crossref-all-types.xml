@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- One forward link per citing-work type of
+     https://data.crossref.org/schemas/crossref_query_output2.0.xsd,
+     shaped like real getForwardLinks answers. -->
+<crossref_result xmlns="http://www.crossref.org/qrschema/2.0" version="2.0">
+  <query_result>
+    <head>
+      <email_address>none</email_address>
+      <doi_batch_id>none</doi_batch_id>
+    </head>
+    <body>
+      <forward_link doi="10.1234/cited">
+        <book_cite fl_count="17">
+          <issn type="print">1234-5678</issn>
+          <isbn type="print">9781234567890</isbn>
+          <series_title>A Series</series_title>
+          <volume_title>A Handbook</volume_title>
+          <chapter_title>A Chapter</chapter_title>
+          <contributors>
+            <contributor first-author="true" sequence="first" contributor_role="author">
+              <given_name>Ann</given_name>
+              <surname>Author</surname>
+            </contributor>
+          </contributors>
+          <first_page>44</first_page>
+          <year>2019</year>
+          <publication_type/>
+          <component_number>chapter 4</component_number>
+          <doi type="book_content">10.5555/chapter</doi>
+        </book_cite>
+      </forward_link>
+      <forward_link doi="10.1234/cited">
+        <conf_cite fl_count="2">
+          <isbn type="print">9781234567891</isbn>
+          <volume_title>Proceedings of a Conference</volume_title>
+          <paper_title>A Paper</paper_title>
+          <first_page>123</first_page>
+          <publication_type>full_text</publication_type>
+          <doi type="conference_paper">10.5555/paper</doi>
+          <year>2023</year>
+        </conf_cite>
+      </forward_link>
+      <forward_link doi="10.1234/cited">
+        <dissertation_cite fl_count="0">
+          <title>A Thesis</title>
+          <institution_name>A University</institution_name>
+          <year>2019</year>
+          <doi type="dissertation">10.5555/thesis</doi>
+        </dissertation_cite>
+      </forward_link>
+      <forward_link doi="10.1234/cited">
+        <report_cite fl_count="0">
+          <series_title>Working Papers</series_title>
+          <volume_title>A Report</volume_title>
+          <institution_name>An Institute</institution_name>
+          <year>2020</year>
+          <doi type="report-paper_title">10.5555/report</doi>
+        </report_cite>
+      </forward_link>
+      <forward_link doi="10.1234/cited">
+        <standard_cite fl_count="0">
+          <volume_title>A Standard</volume_title>
+          <institution_name>A Standards Body</institution_name>
+          <year>2021</year>
+          <doi type="standard_title">10.5555/standard</doi>
+        </standard_cite>
+      </forward_link>
+      <forward_link doi="10.1234/cited">
+        <database_cite fl_count="0">
+          <title>A Dataset</title>
+          <institution_name>A Repository</institution_name>
+          <year>2022</year>
+          <doi>10.5555/dataset</doi>
+        </database_cite>
+      </forward_link>
+    </body>
+  </query_result>
+</crossref_result>
