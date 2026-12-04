@@ -68,43 +68,73 @@ class CitationsService
         $stale = null;
         if (is_array($entry) && is_array($entry['result'] ?? null) && is_int($entry['freshUntil'] ?? null)) {
             if ($entry['freshUntil'] > $now) {
-                return $entry['result'];
+                return $this->withoutDoublets($entry['result']);
             }
             $stale = $entry['result'];
         }
 
-        if (!$this->cache->add($key . ':refreshing', true, self::REFRESH_LOCK_TTL)) {
-            return $stale ?? [];
+        $lock = $key . ':refreshing';
+        if (!$this->lock($lock)) {
+            return $this->withoutDoublets($stale ?? []);
         }
 
         try {
             $result = $this->collect($doi, $settings);
             $ttl = $this->hasTransientError($result) ? self::FAILURE_TTL : self::SUCCESS_TTL;
-            $public = $this->forBrowser($result, $stale ?? []);
-            $this->cache->put($key, ['result' => $public, 'freshUntil' => $now + $ttl], self::KEEP_TTL);
+            // Cached with every service's full list: a list kept from an
+            // earlier answer has to be compared with the current lists.
+            $kept = $this->keepLastAnswers($result, $stale ?? []);
+            $this->cache->put($key, ['result' => $kept, 'freshUntil' => $now + $ttl], self::KEEP_TTL);
         } finally {
-            $this->cache->forget($key . ':refreshing');
+            $this->cache->forget($lock);
         }
 
-        return $public;
+        return $this->withoutDoublets($kept);
+    }
+
+    /**
+     * Takes the refresh lock of one result. A refresh that dies before its
+     * finally block (fatal error, killed worker) leaves the lock behind until
+     * it expires, but OJS 3.4's opcache store lets add() fail on an expired
+     * item until get() has read and removed it, so the lock is read first.
+     */
+    private function lock(string $lock): bool
+    {
+        if ($this->cache->get($lock) !== null) {
+            return false;
+        }
+        return $this->cache->add($lock, true, self::REFRESH_LOCK_TTL);
     }
 
     /**
      * Drops the error entries, which only tell the reader's browser which
      * services are configured. A service that failed for the moment keeps its
-     * last good answer.
+     * last good answer, with the new count when only its list failed.
      */
-    private function forBrowser(array $result, array $stale): array
+    private function keepLastAnswers(array $result, array $stale): array
     {
         foreach ($result as $name => $entry) {
             if (!is_array($entry) || !isset($entry['error'])) {
                 continue;
             }
-            if (in_array($entry['error'], self::TRANSIENT_ERRORS, true) && isset($stale[$name])) {
-                $result[$name] = $stale[$name];
+            $transient = in_array($entry['error'], self::TRANSIENT_ERRORS, true);
+            $count = array_intersect_key($entry, ['count' => true]);
+            if ($transient && isset($stale[$name])) {
+                $result[$name] = array_replace($stale[$name], $count);
+            } elseif ($count !== []) {
+                $result[$name] = $count + ['citations' => []];
             } else {
                 unset($result[$name]);
             }
+        }
+        return $result;
+    }
+
+    /** A work that Crossref lists is left out of the Scopus list. */
+    private function withoutDoublets(array $result): array
+    {
+        if (!empty($result['crossref']['citations']) && !empty($result['scopus']['citations'])) {
+            $result['scopus']['citations'] = $this->removeDoubletsFromScopus($result['crossref']['citations'], $result['scopus']['citations']);
         }
         return $result;
     }
@@ -128,10 +158,6 @@ class CitationsService
         }
         if (!empty($settings['showGoogle'])) {
             $result['google'] = true;
-        }
-
-        if (!empty($result['crossref']['citations']) && !empty($result['scopus']['citations'])) {
-            $result['scopus']['citations'] = $this->removeDoubletsFromScopus($result['crossref']['citations'], $result['scopus']['citations']);
         }
 
         // "Enable total number of citations" unticked: no service shows a number.

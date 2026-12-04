@@ -178,10 +178,20 @@ class ScopusProcessorTest extends HttpTestCase
         $this->assertStringNotContainsString(self::KEY, (string) $this->request(1)->getUri());
     }
 
-    public function testAFailedListRequestKeepsTheCount(): void
+    public function testAFailedListRequestKeepsTheCountAndReportsTheFailure(): void
     {
-        $processor = new ScopusProcessor($this->http([self::found('3'), new Response(500)]));
+        $cases = [
+            CitationsProcessorInterface::ERROR_REQUEST_FAILED => new Response(500),
+            CitationsProcessorInterface::ERROR_INVALID_RESPONSE => new Response(200, [], 'not json'),
+        ];
+        foreach ($cases as $error => $listResponse) {
+            $processor = new ScopusProcessor($this->http([self::found('3'), $listResponse]));
 
-        $this->assertSame(['count' => 3, 'citations' => []], $processor->process('10.1/x', ['scopusKey' => self::KEY, 'showList' => '1']));
+            $this->assertSame(
+                ['count' => 3, 'citations' => [], 'error' => $error],
+                $processor->process('10.1/x', ['scopusKey' => self::KEY, 'showList' => '1']),
+                $error
+            );
+        }
     }
 }
