@@ -32,12 +32,13 @@ The citations are fetched by your server, not by the reader's browser, and only 
 
 The Google Scholar and Europe PMC logos link to a search for the DOI; those sites see the reader only when the reader clicks.
 
-A result is cached for a day per article, or for 15 minutes when a service did not answer, so the services are normally asked once a day per article. Changing the settings fetches fresh results. A service that is not configured, does not know the article or did not answer is left out instead of showing "0".
+A result is cached for a day per article, or for 15 minutes when a service did not answer, so the services are normally asked once a day per article. Only one request at a time asks them; readers arriving meanwhile see the previous result. Changing the settings fetches fresh results. A service that is not configured or does not know the article is left out instead of showing "0"; a service that did not answer keeps showing its last result, if there is one.
 
 ## Notes on the settings
 
 - The Scopus API key and the Crossref password are never shown in the settings form again. Leave a field empty to keep the stored value; tick "Remove the stored ..." below it to delete the value.
 - "Enable total number of citations" decides whether the numbers are shown. Before 3.4.0.4 and 3.5.0.3 the option had no effect: if it is unticked in your settings, the numbers disappear after the update. Tick it to keep them.
+- "Block height": an empty field or 0 now means no limit, as the field's description says. Before 3.4.0.4 and 3.5.0.3 both gave a height of 300 pixels; enter 300 to keep that.
 
 ## Article Details
 The plugin should now be displayed in the article details:
