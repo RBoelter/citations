@@ -24,6 +24,23 @@ Go to the plugin settings and fill in the required fields:
 
 ![Settings](https://user-images.githubusercontent.com/7657717/128507483-caa0c298-1a72-49e4-bf1c-a6a21ef96c8b.png "Settings")
 
+## What the plugin sends, and where
+
+The citations are fetched by your server, not by the reader's browser, and only for the published articles of your journal:
+
+- **Crossref** receives the article's DOI with your Crossref user name and password (Crossref accepts them only in the request URL).
+- **Scopus** receives the DOI and your API key (in a request header).
+- **Europe PMC** receives the DOI, if enabled.
+
+The Google Scholar and Europe PMC logos link to a search for the DOI; those sites see the reader only when the reader clicks.
+
+A result is cached for a day per article, or for 15 minutes when a service did not answer, so the services are normally asked once a day per article. Changing the settings fetches fresh results. A service that is not configured, does not know the article or did not answer is left out instead of showing "0".
+
+## Notes on the settings
+
+- The Scopus API key and the Crossref password are never shown in the settings form again. Leave a field empty to keep the stored value; tick "Remove the stored ..." below it to delete the value.
+- "Enable total number of citations" decides whether the numbers are shown. Before 3.4.0.4 and 3.5.0.3 the option had no effect: if it is unticked in your settings, the numbers disappear after the update. Tick it to keep them.
+
 ## Article Details
 The plugin should now be displayed in the article details:
 
