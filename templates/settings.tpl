@@ -20,9 +20,10 @@
 	    {/fbvFormSection}
 	    <div id="api_description">{translate key="plugins.generic.citations.api.desc"}</div>
 	    <br/>
-	    {* Stored secrets are never sent back: the fields stay empty, and an empty field keeps the stored value. *}
+	    {* Stored secrets are never sent back: the fields stay empty, and an empty field keeps the stored value.
+	       autocomplete="new-password" keeps browsers from filling in the user's saved OJS login. *}
 	    {fbvFormSection label="plugins.generic.citations.scopus" description="plugins.generic.citations.scopus.desc"}
-	        {fbvElement type="text" password="true" id="scopusKey" value="" label="plugins.generic.citations.scopus.key"}
+	        {fbvElement type="text" password="true" id="scopusKey" value="" autocomplete="new-password" label="plugins.generic.citations.scopus.key"}
 	    {/fbvFormSection}
 	    {if $citationsScopusKeyStored}
 		    {fbvFormSection list=true description="plugins.generic.citations.scopus.stored"}
@@ -31,7 +32,7 @@
 	    {/if}
 	    {fbvFormSection label="plugins.generic.citations.crossref" description="plugins.generic.citations.crossref.desc"}
 	        {fbvElement type="text" id="crossrefUser" value=$crossrefUser label="plugins.generic.citations.crossref.name" inline=true}
-            {fbvElement type="text" password="true" id="crossrefPwd" value="" label="plugins.generic.citations.crossref.pwd" inline=true}
+            {fbvElement type="text" password="true" id="crossrefPwd" value="" autocomplete="new-password" label="plugins.generic.citations.crossref.pwd" inline=true}
 	    {/fbvFormSection}
 	    {if $citationsCrossrefPwdStored}
 		    {fbvFormSection list=true description="plugins.generic.citations.crossref.stored"}

@@ -68,6 +68,8 @@ describe('Scopus/Crossref Plugin tests', function () {
 			expect(form).not.to.contain('blue border');
 			// The form and its field area no longer share an id.
 			expect(form.match(/id="citationsSettings"/g)).to.have.length(1);
+			// Browsers must not fill the saved OJS login into the empty secret fields.
+			expect(form.match(/<input[^>]*autocomplete="new-password"[^>]*>/g)).to.have.length(2);
 		});
 	});
 

@@ -39,7 +39,7 @@ class TemplateSafetyTest extends TestCase
         $template = self::source('templates/settings.tpl');
 
         foreach (['scopusKey', 'crossrefPwd'] as $secret) {
-            $this->assertMatchesRegularExpression('/\{fbvElement type="text" password="true" id="' . $secret . '" value=""/', $template);
+            $this->assertMatchesRegularExpression('/\{fbvElement type="text" password="true" id="' . $secret . '" value="" autocomplete="new-password"/', $template, 'empty, and no browser autofill');
             $this->assertStringNotContainsString('$' . $secret, $template);
         }
     }
