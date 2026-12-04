@@ -46,15 +46,21 @@
             if (!Object.prototype.hasOwnProperty.call(data, provider)) {
                 return;
             }
-            const box = pluginContainer.querySelector('.citations-count-' + provider);
-            if ('google' === provider) {
-                box.style.display = 'block';
-                gridColumns += '1fr ';
-            } else if (data[provider] && Number.isInteger(data[provider].count)) {
-                box.querySelector('.badge_total').textContent = String(data[provider].count);
-                box.style.display = 'block';
-                gridColumns += '1fr ';
+            const entry = data[provider];
+            const hasCount = Boolean(entry) && Number.isInteger(entry.count);
+            // Google Scholar and Europe PMC link to a search, which helps
+            // without a number too ("Enable total number of citations"
+            // unticked); Crossref and Scopus show nothing but their number.
+            const isLink = 'google' === provider || 'europepmc' === provider;
+            if (!hasCount && !(isLink && entry)) {
+                return;
             }
+            const box = pluginContainer.querySelector('.citations-count-' + provider);
+            if (hasCount) {
+                box.querySelector('.badge_total').textContent = String(entry.count);
+            }
+            box.style.display = 'block';
+            gridColumns += '1fr ';
         });
         gridColumns = gridColumns.trim();
         pluginContainer.querySelector('.citations-count').style.gridTemplateColumns = gridColumns;

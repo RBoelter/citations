@@ -43,7 +43,7 @@ Open the plugin's settings in the list of installed plugins.
 | Enable total number of citations | Shows the numbers. |
 | Enable "cited by" article listing | Shows the citing works from Scopus and Crossref. |
 | Enable Google Scholar | Shows the Google Scholar link. |
-| Enable Europe PMC | Shows the Europe PMC number and link. |
+| Enable Europe PMC | Shows the link to Europe PMC, with its number when the total number of citations is enabled. |
 | Block height | Maximum height of the list in pixels. Empty or 0 means no limit. |
 
 The Scopus API key and the Crossref password are never shown in the settings form again. Leave a field empty to keep the stored value; tick "Remove the stored ..." below it to delete the value.
