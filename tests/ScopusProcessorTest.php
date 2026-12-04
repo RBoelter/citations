@@ -74,6 +74,30 @@ class ScopusProcessorTest extends HttpTestCase
         $this->assertSame(['error' => CitationsProcessorInterface::ERROR_INVALID_RESPONSE], $processor->process('10.1/x', ['scopusKey' => self::KEY]));
     }
 
+    public function testADoiThatWouldBreakOutOfTheQuotedTermIsNotSearched(): void
+    {
+        // From the security report: x") OR TITLE("climate ran any Scopus search with the journal's key.
+        foreach (['x") OR TITLE("climate', '10.1/a\\'] as $doi) {
+            $processor = new ScopusProcessor($this->http([]));
+
+            $this->assertSame(['error' => CitationsProcessorInterface::ERROR_NOT_INDEXED], $processor->process($doi, ['scopusKey' => self::KEY]), $doi);
+            $this->assertSame([], $this->history, $doi);
+        }
+    }
+
+    public function testARecordIdThatWouldBreakOutOfTheQuotedTermIsSkipped(): void
+    {
+        $records = json_encode(['search-results' => ['entry' => [
+            ['eid' => '2-s2.0-x") OR TITLE("y', 'citedby-count' => '99'],
+            ['eid' => '2-s2.0-ok', 'citedby-count' => '3'],
+        ]]]);
+        $processor = new ScopusProcessor($this->http([new Response(200, [], $records), new Response(200, [], '{}')]));
+
+        $this->assertSame(3, $processor->process('10.1/x', ['scopusKey' => self::KEY, 'showList' => '1'])['count']);
+        parse_str($this->request(1)->getUri()->getQuery(), $query);
+        $this->assertSame('REF("2-s2.0-ok")', $query['query']);
+    }
+
     public function testOfSeveralRecordsForTheDoiTheMostCitedIsUsed(): void
     {
         // As Scopus answers for 10.1371/journal.pmed.0020124: a book chapter reprint first, the article second.
