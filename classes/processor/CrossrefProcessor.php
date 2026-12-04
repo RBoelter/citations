@@ -183,11 +183,15 @@ class CrossrefProcessor implements CitationsProcessorInterface
     }
 
     /**
-     * Plain text of an element. Titles can carry markup such as <i>; the
-     * browser renders every value as text, so the tags are removed here.
+     * Plain text of an element. Markup in a title arrives either escaped
+     * (&lt;i&gt;) or as child elements (<i>); (string) on a SimpleXMLElement
+     * would drop the text inside child elements, textContent keeps it.
      */
     private static function text(?SimpleXMLElement $element): string
     {
-        return trim(strip_tags((string) $element));
+        if ($element === null || $element->getName() === '') {
+            return '';
+        }
+        return CitationText::plain(dom_import_simplexml($element)->textContent);
     }
 }

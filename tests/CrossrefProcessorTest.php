@@ -70,6 +70,20 @@ class CrossrefProcessorTest extends HttpTestCase
         $this->assertSame('', $result['citations'][1]['authors'], 'no contributor list');
     }
 
+    public function testMarkupAsChildElementsKeepsItsText(): void
+    {
+        $body = '<crossref_result xmlns="http://www.crossref.org/qrschema/2.0"><query_result><body><forward_link>'
+            . '<journal_cite><article_title>Growth of <i>E. coli</i> at p&lt;.05</article_title>'
+            . '<journal_title>Tests</journal_title></journal_cite>'
+            . '</forward_link></body></query_result></crossref_result>';
+        $processor = new CrossrefProcessor($this->http([new Response(200, [], $body)]));
+
+        $citation = $processor->process('10.1234/cited', self::SETTINGS)['citations'][0];
+
+        $this->assertSame('Growth of E. coli at p<.05', $citation['title']);
+        $this->assertSame('', $citation['volume'], 'a missing element is empty');
+    }
+
     public function testWithoutTheListOptionOnlyTheCountIsReturned(): void
     {
         $processor = new CrossrefProcessor($this->http([new Response(200, [], self::fixture('crossref-two-links.xml'))]));
