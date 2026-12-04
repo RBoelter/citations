@@ -116,13 +116,80 @@ class CitationsServiceTest extends TestCase
 
     public function testScopusEntriesAlreadyListedByCrossrefAreDropped(): void
     {
-        $result = $this->service()->collect('10.1/x', ['provider' => 'all', 'showTotal' => '1']);
+        $settings = ['provider' => 'all', 'showTotal' => '1'];
+        $service = $this->service();
+        $result = $service->citations(1, 7, '10.1/x', $settings);
 
         $this->assertSame(
             [['doi' => '10.1/c', 'source' => 'scopus'], ['doi' => '', 'source' => 'scopus']],
             $result['scopus']['citations']
         );
         $this->assertSame(3, $result['scopus']['count'], 'the count is what Scopus reports');
+        $this->assertSame($result, $service->citations(1, 7, '10.1/x', $settings), 'from the cache too');
+
+        Carbon::setTestNow(Carbon::now()->addSeconds(CitationsService::SUCCESS_TTL + 60));
+        $meanwhile = null;
+        $this->meanwhile = function () use ($service, $settings, &$meanwhile): void {
+            $meanwhile = $service->citations(1, 7, '10.1/x', $settings);
+        };
+        $service->citations(1, 7, '10.1/x', $settings);
+        $this->assertSame($result, $meanwhile, 'and while it is refreshed');
+    }
+
+    public function testAKeptCrossrefListStillKeepsItsWorksOutOfTheScopusList(): void
+    {
+        $settings = ['provider' => 'all', 'showTotal' => '1'];
+        $service = $this->service();
+        $service->citations(1, 7, '10.1/x', $settings);
+
+        Carbon::setTestNow(Carbon::now()->addSeconds(CitationsService::SUCCESS_TTL + 60));
+        $this->answers['crossref'] = ['error' => CitationsProcessorInterface::ERROR_REQUEST_FAILED];
+        $result = $service->citations(1, 7, '10.1/x', $settings);
+
+        $this->assertCount(2, $result['crossref']['citations'], 'Crossref keeps its last list');
+        $this->assertSame(['10.1/c', ''], array_column($result['scopus']['citations'], 'doi'), 'a work is listed once');
+    }
+
+    public function testAKeptScopusListStillShowsAWorkThatCrossrefNoLongerLists(): void
+    {
+        $settings = ['provider' => 'all', 'showTotal' => '1'];
+        $service = $this->service();
+        $service->citations(1, 7, '10.1/x', $settings);
+
+        Carbon::setTestNow(Carbon::now()->addSeconds(CitationsService::SUCCESS_TTL + 60));
+        $this->answers['crossref'] = ['count' => 1, 'citations' => [['doi' => '10.1/b', 'source' => 'crossref']]];
+        $this->answers['scopus'] = ['error' => CitationsProcessorInterface::ERROR_REQUEST_FAILED];
+        $result = $service->citations(1, 7, '10.1/x', $settings);
+
+        $this->assertSame(['10.1/a ', '10.1/c', ''], array_column($result['scopus']['citations'], 'doi'));
+    }
+
+    public function testALockLeftBehindByARefreshThatDiedExpires(): void
+    {
+        // Like OJS 3.4's opcache store: add() fails while the item exists,
+        // expired or not; only reading an expired item removes it.
+        $store = new class () extends ArrayStore {
+            public function add($key, $value, $seconds)
+            {
+                return array_key_exists($key, $this->storage) ? false : $this->put($key, $value, $seconds);
+            }
+
+            public function keys(): array
+            {
+                return array_keys($this->storage);
+            }
+        };
+        $this->cache = new Repository($store);
+        $settings = ['provider' => 'crossref', 'showTotal' => '1'];
+        $service = $this->service();
+        $service->citations(1, 7, '10.1/x', $settings);
+        // A refresh that dies (fatal error, killed worker) never reaches its finally block.
+        $store->put($store->keys()[0] . ':refreshing', true, CitationsService::REFRESH_LOCK_TTL);
+
+        Carbon::setTestNow(Carbon::now()->addSeconds(CitationsService::SUCCESS_TTL + 60));
+        $service->citations(1, 7, '10.1/x', $settings);
+
+        $this->assertSame(2, $this->calls['crossref'], 'refreshed once the lock expired');
     }
 
     public function testASuccessfulResultIsCachedForADay(): void
@@ -260,12 +327,40 @@ class CitationsServiceTest extends TestCase
         $this->answers['crossref'] = ['count' => 9, 'citations' => []];
         $result = $service->citations(1, 7, '10.1/x', $settings);
 
-        $this->assertSame($old['scopus'], $result['scopus']);
+        $this->assertSame($old['scopus']['count'], $result['scopus']['count']);
+        $this->assertSame(['10.1/a ', '10.1/c', ''], array_column($result['scopus']['citations'], 'doi'), 'Crossref lists nothing now, so Scopus shows all it listed');
         $this->assertSame(9, $result['crossref']['count']);
 
         Carbon::setTestNow(Carbon::now()->addSeconds(CitationsService::FAILURE_TTL + 60));
         $service->citations(1, 7, '10.1/x', $settings);
         $this->assertSame(3, $this->calls['scopus'], 'the failed service is asked again soon');
+    }
+
+    public function testACountWhoseListFailedIsShownWithoutTheListAndAskedAgainSoon(): void
+    {
+        $this->answers['scopus'] = ['count' => 4, 'citations' => [], 'error' => CitationsProcessorInterface::ERROR_REQUEST_FAILED];
+        $settings = ['provider' => 'scopus', 'showTotal' => '1', 'showList' => '1'];
+        $service = $this->service();
+
+        $this->assertSame(['scopus' => ['count' => 4, 'citations' => []]], $service->citations(1, 7, '10.1/x', $settings));
+
+        Carbon::setTestNow(Carbon::now()->addSeconds(CitationsService::FAILURE_TTL + 60));
+        $service->citations(1, 7, '10.1/x', $settings);
+        $this->assertSame(2, $this->calls['scopus'], 'not cached as a success for a day');
+    }
+
+    public function testACountWhoseListFailedKeepsTheLastGoodList(): void
+    {
+        $settings = ['provider' => 'scopus', 'showTotal' => '1', 'showList' => '1'];
+        $service = $this->service();
+        $old = $service->citations(1, 7, '10.1/x', $settings);
+
+        Carbon::setTestNow(Carbon::now()->addSeconds(CitationsService::SUCCESS_TTL + 60));
+        $this->answers['scopus'] = ['count' => 4, 'citations' => [], 'error' => CitationsProcessorInterface::ERROR_REQUEST_FAILED];
+        $result = $service->citations(1, 7, '10.1/x', $settings);
+
+        $this->assertSame(4, $result['scopus']['count'], 'the new count');
+        $this->assertSame($old['scopus']['citations'], $result['scopus']['citations'], 'the last good list');
     }
 
     public function testAFailedRefreshDoesNotBlockTheNextOne(): void

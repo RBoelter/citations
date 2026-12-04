@@ -39,7 +39,11 @@ class ScopusProcessor implements CitationsProcessorInterface
 
         if (!empty($settings['showList']) && $count > 0) {
             $citations = $this->search('REF("' . $entry['eid'] . '")', $apiKey);
-            $entries = is_array($citations) ? $citations['search-results']['entry'] ?? null : null;
+            if (!is_array($citations)) {
+                // The count stands; the error makes the list be asked again soon.
+                return $result + ['error' => $citations];
+            }
+            $entries = $citations['search-results']['entry'] ?? null;
             foreach (is_array($entries) ? $entries : [] as $citation) {
                 if (is_array($citation) && empty($citation['error'])) {
                     $result['citations'][] = $this->mapScopusCitationResult($citation);

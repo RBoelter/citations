@@ -8,7 +8,8 @@ namespace APP\plugins\generic\citations\classes\processor;
  * process() returns ['count' => int, 'citations' => list] when the service
  * answered, or ['error' => one of the ERROR_* codes] when it did not. A result
  * without a count is not displayed: a failed or unconfigured service must not
- * show up as "0 citations".
+ * show up as "0 citations". When the count arrived but the list request
+ * failed, the result has the count, an empty list and the error.
  */
 interface CitationsProcessorInterface
 {
