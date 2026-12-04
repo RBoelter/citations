@@ -33,7 +33,7 @@ msgid "plugins.generic.citations.options.crossref"
 msgstr "CrossRef"
 
 msgid "plugins.generic.citations.api.desc"
-msgstr "As credenciais da API são solicitadas nos campos a seguir. Elas são armazenadas, mas não são exibidas novamente para fins de segurança. Você não precisa inserir suas credenciais novamente porque as credenciais já armazenadas serão usadas. Se as credenciais forem armazenadas, os campos de entrada correspondentes serão marcados com uma borda azul."
+msgstr "Insira as credenciais da API nos campos a seguir. A chave da API da Scopus e a senha da CrossRef são armazenadas, mas nunca mais exibidas aqui. Deixe um campo vazio para manter o valor armazenado. Para remover um valor armazenado, marque a caixa abaixo do campo."
 
 msgid "plugins.generic.citations.scopus"
 msgstr "API da Scopus"
@@ -58,6 +58,18 @@ msgstr "Digite aqui o nome do usuário da API da CrossRef"
 
 msgid "plugins.generic.citations.crossref.pwd"
 msgstr "Digite aqui a senha da API da CrossRef"
+
+msgid "plugins.generic.citations.scopus.stored"
+msgstr "Uma chave da API da Scopus está armazenada. Deixe o campo vazio para mantê-la."
+
+msgid "plugins.generic.citations.scopus.clear"
+msgstr "Remover a chave da API da Scopus armazenada"
+
+msgid "plugins.generic.citations.crossref.stored"
+msgstr "Uma senha da CrossRef está armazenada. Deixe o campo vazio para mantê-la."
+
+msgid "plugins.generic.citations.crossref.clear"
+msgstr "Remover a senha da CrossRef armazenada"
 
 msgid "plugins.generic.citations.show.total"
 msgstr "Numero total de citações"
