@@ -2,8 +2,10 @@
 
 namespace APP\plugins\generic\citations\classes;
 
+use APP\plugins\generic\citations\classes\client\CitationsHttpClient;
 use APP\plugins\generic\citations\classes\processor\CitationsProcessorInterface;
 use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Support\Carbon;
 
 /**
  * Collects the citations of one article from the configured services and
@@ -11,13 +13,26 @@ use Illuminate\Contracts\Cache\Repository;
  *
  * Every article page asks for its citations, and the services are slow and
  * rate-limited (the journal's Scopus key has a quota), so a result is kept for
- * a day. A result in which a service failed is kept for a short time only, so
+ * a day. A result in which a service failed is fresh for a short time only, so
  * the service is asked again soon but not on every page view.
  */
 class CitationsService
 {
+    /** How long a result is fresh */
     public const SUCCESS_TTL = 86400;
+
+    /** How long a result in which a service failed is fresh */
     public const FAILURE_TTL = 900;
+
+    /** How long a result is kept after it went stale, to be shown while it is refreshed */
+    public const KEEP_TTL = 7 * 86400;
+
+    /**
+     * How long one request may refresh a result before another one may start:
+     * longer than the slowest refresh, four requests in a row (Crossref, two
+     * for Scopus, Europe PMC) that each run into the client's timeouts.
+     */
+    public const REFRESH_LOCK_TTL = 4 * (CitationsHttpClient::CONNECT_TIMEOUT + CitationsHttpClient::TIMEOUT);
 
     private const PROVIDERS = ['all', 'scopus', 'crossref'];
 
@@ -35,21 +50,62 @@ class CitationsService
     }
 
     /**
-     * The citations of one article, from the cache when possible. The cache
-     * key contains a hash of the DOI and the settings, so a change of either
-     * takes effect at once.
+     * The citations of one article as sent to the browser, from the cache when
+     * possible. The cache key contains a hash of the DOI and the settings, so a
+     * change of either takes effect at once.
+     *
+     * Only one request at a time asks the services for an article. Requests
+     * that arrive meanwhile get the stale result, or nothing while there is
+     * none yet, so many readers of one article never multiply the requests.
      */
     public function citations(int $contextId, int $submissionId, string $doi, array $settings): array
     {
-        $key = 'citations:' . $contextId . ':' . $submissionId . ':' . sha1(json_encode([$doi, $settings]));
-        $cached = $this->cache->get($key);
-        if (is_array($cached)) {
-            return $cached;
+        $key = 'citations:' . $contextId . ':' . $submissionId . ':'
+            . sha1(json_encode([$doi, $settings], JSON_INVALID_UTF8_SUBSTITUTE));
+        $now = Carbon::now()->getTimestamp();
+
+        $entry = $this->cache->get($key);
+        $stale = null;
+        if (is_array($entry) && is_array($entry['result'] ?? null) && is_int($entry['freshUntil'] ?? null)) {
+            if ($entry['freshUntil'] > $now) {
+                return $entry['result'];
+            }
+            $stale = $entry['result'];
         }
 
-        $result = $this->collect($doi, $settings);
-        $this->cache->put($key, $result, $this->hasTransientError($result) ? self::FAILURE_TTL : self::SUCCESS_TTL);
+        if (!$this->cache->add($key . ':refreshing', true, self::REFRESH_LOCK_TTL)) {
+            return $stale ?? [];
+        }
 
+        try {
+            $result = $this->collect($doi, $settings);
+            $ttl = $this->hasTransientError($result) ? self::FAILURE_TTL : self::SUCCESS_TTL;
+            $public = $this->forBrowser($result, $stale ?? []);
+            $this->cache->put($key, ['result' => $public, 'freshUntil' => $now + $ttl], self::KEEP_TTL);
+        } finally {
+            $this->cache->forget($key . ':refreshing');
+        }
+
+        return $public;
+    }
+
+    /**
+     * Drops the error entries, which only tell the reader's browser which
+     * services are configured. A service that failed for the moment keeps its
+     * last good answer.
+     */
+    private function forBrowser(array $result, array $stale): array
+    {
+        foreach ($result as $name => $entry) {
+            if (!is_array($entry) || !isset($entry['error'])) {
+                continue;
+            }
+            if (in_array($entry['error'], self::TRANSIENT_ERRORS, true) && isset($stale[$name])) {
+                $result[$name] = $stale[$name];
+            } else {
+                unset($result[$name]);
+            }
+        }
         return $result;
     }
 

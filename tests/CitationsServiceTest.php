@@ -16,7 +16,7 @@ class CitationsServiceTest extends TestCase
     /** @var array<string, int> */
     private array $calls = [];
 
-    /** @var array<string, array> */
+    /** @var array<string, array|\RuntimeException> */
     private array $answers = [];
 
     private Repository $cache;
@@ -56,10 +56,21 @@ class CitationsServiceTest extends TestCase
         return new CitationsService($processors, $this->cache);
     }
 
+    /** Runs while a service is asked, as a request arriving at that moment would. */
+    private ?\Closure $meanwhile = null;
+
     /** Called by the fake processors. */
     public function answer(string $name): array
     {
         $this->calls[$name]++;
+        if ($this->meanwhile !== null) {
+            $meanwhile = $this->meanwhile;
+            $this->meanwhile = null;
+            $meanwhile();
+        }
+        if ($this->answers[$name] instanceof \RuntimeException) {
+            throw $this->answers[$name];
+        }
         return $this->answers[$name];
     }
 
@@ -172,5 +183,105 @@ class CitationsServiceTest extends TestCase
         $service->citations(1, 7, '10.1/x', $settings);
 
         $this->assertSame(5, $this->calls['crossref']);
+    }
+
+    public function testErrorsAreNotSentToTheBrowser(): void
+    {
+        $this->answers['scopus'] = ['error' => CitationsProcessorInterface::ERROR_NOT_CONFIGURED];
+        $this->answers['europepmc'] = ['error' => CitationsProcessorInterface::ERROR_REQUEST_FAILED];
+        $settings = ['provider' => 'all', 'showPmc' => '1', 'showTotal' => '1'];
+
+        $result = $this->service()->citations(1, 7, '10.1/x', $settings);
+
+        $this->assertSame(['crossref'], array_keys($result));
+        $this->assertSame(2, $result['crossref']['count']);
+    }
+
+    public function testARequestArrivingDuringTheFirstFetchGetsNothingInsteadOfAskingAgain(): void
+    {
+        $settings = ['provider' => 'crossref', 'showTotal' => '1'];
+        $service = $this->service();
+        $meanwhile = null;
+        $this->meanwhile = function () use ($service, $settings, &$meanwhile): void {
+            $meanwhile = $service->citations(1, 7, '10.1/x', $settings);
+        };
+
+        $first = $service->citations(1, 7, '10.1/x', $settings);
+
+        $this->assertSame([], $meanwhile);
+        $this->assertSame(2, $first['crossref']['count']);
+        $this->assertSame(1, $this->calls['crossref']);
+    }
+
+    public function testARequestArrivingDuringARefreshGetsTheStaleResult(): void
+    {
+        $settings = ['provider' => 'crossref', 'showTotal' => '1'];
+        $service = $this->service();
+        $old = $service->citations(1, 7, '10.1/x', $settings);
+
+        Carbon::setTestNow(Carbon::now()->addSeconds(CitationsService::SUCCESS_TTL + 60));
+        $this->answers['crossref'] = ['count' => 9, 'citations' => []];
+        $meanwhile = null;
+        $this->meanwhile = function () use ($service, $settings, &$meanwhile): void {
+            $meanwhile = $service->citations(1, 7, '10.1/x', $settings);
+        };
+        $new = $service->citations(1, 7, '10.1/x', $settings);
+
+        $this->assertSame($old, $meanwhile);
+        $this->assertSame(9, $new['crossref']['count']);
+        $this->assertSame(2, $this->calls['crossref'], 'one refresh only');
+        $this->assertSame($new, $service->citations(1, 7, '10.1/x', $settings), 'the refreshed result is cached');
+    }
+
+    public function testAStaleResultIsKeptForAWeekOnly(): void
+    {
+        $settings = ['provider' => 'crossref', 'showTotal' => '1'];
+        $service = $this->service();
+        $service->citations(1, 7, '10.1/x', $settings);
+
+        Carbon::setTestNow(Carbon::now()->addSeconds(CitationsService::KEEP_TTL + 60));
+        $meanwhile = 'not called';
+        $this->meanwhile = function () use ($service, $settings, &$meanwhile): void {
+            $meanwhile = $service->citations(1, 7, '10.1/x', $settings);
+        };
+        $service->citations(1, 7, '10.1/x', $settings);
+
+        $this->assertSame([], $meanwhile, 'nothing left to show while refreshing');
+    }
+
+    public function testAServiceThatFailsForTheMomentKeepsItsLastGoodAnswer(): void
+    {
+        $settings = ['provider' => 'all', 'showTotal' => '1'];
+        $service = $this->service();
+        $old = $service->citations(1, 7, '10.1/x', $settings);
+
+        Carbon::setTestNow(Carbon::now()->addSeconds(CitationsService::SUCCESS_TTL + 60));
+        $this->answers['scopus'] = ['error' => CitationsProcessorInterface::ERROR_REQUEST_FAILED];
+        $this->answers['crossref'] = ['count' => 9, 'citations' => []];
+        $result = $service->citations(1, 7, '10.1/x', $settings);
+
+        $this->assertSame($old['scopus'], $result['scopus']);
+        $this->assertSame(9, $result['crossref']['count']);
+
+        Carbon::setTestNow(Carbon::now()->addSeconds(CitationsService::FAILURE_TTL + 60));
+        $service->citations(1, 7, '10.1/x', $settings);
+        $this->assertSame(3, $this->calls['scopus'], 'the failed service is asked again soon');
+    }
+
+    public function testAFailedRefreshDoesNotBlockTheNextOne(): void
+    {
+        $settings = ['provider' => 'crossref', 'showTotal' => '1'];
+        $service = $this->service();
+        $answer = $this->answers['crossref'];
+        $this->answers['crossref'] = new \RuntimeException('boom');
+        try {
+            $service->citations(1, 7, '10.1/x', $settings);
+            $this->fail('the exception is not swallowed');
+        } catch (\RuntimeException) {
+        }
+
+        $this->answers['crossref'] = $answer;
+        $this->assertSame(2, $service->citations(1, 7, '10.1/x', $settings)['crossref']['count']);
+        $this->assertSame(2, $this->calls['crossref']);
     }
 }
