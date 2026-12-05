@@ -1,0 +1,15 @@
+# Tool caches
+/.phpunit.cache/
+/.phpunit.result.cache
+/.php-cs-fixer.cache
+
+# Cypress output
+/cypress/screenshots/
+/cypress/videos/
+/cypress/downloads/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

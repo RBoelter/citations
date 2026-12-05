@@ -3,6 +3,7 @@
 namespace APP\plugins\generic\citations\classes\processor;
 
 use APP\plugins\generic\citations\classes\client\CitationsHttpClient;
+use SimpleXMLElement;
 
 class EuropePmcProcessor implements CitationsProcessorInterface
 {
@@ -25,26 +26,33 @@ class EuropePmcProcessor implements CitationsProcessorInterface
      */
     private const PMC_API_URL = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=%s&format=xml&pageSize=1';
 
+    public function __construct(private CitationsHttpClient $http)
+    {
+    }
+
     public function process(string $doi, array $settings): array
     {
-        if (empty($doi)) {
-            return ["error" => "DOI missing"];
+        if ($doi === '') {
+            return ['error' => self::ERROR_NOT_CONFIGURED];
+        }
+        if (!QuotedTerm::canQuote($doi)) {
+            return ['error' => self::ERROR_NOT_INDEXED];
         }
 
         $url = sprintf(self::PMC_API_URL, rawurlencode(sprintf('REF:"%s"', $doi)));
-        $data = CitationsHttpClient::get($url, "application/xml");
-        if ($data === '') {
-            return ["error" => "Europe PMC request failed"];
+        $data = $this->http->get('Europe PMC', $url, ['Accept' => 'application/xml']);
+        if ($data === null) {
+            return ['error' => self::ERROR_REQUEST_FAILED];
         }
 
-        $xml = simplexml_load_string($data);
-        if ($xml === false) {
-            return ["error" => "Europe PMC returned an unreadable response"];
+        $previous = libxml_use_internal_errors(true);
+        $xml = simplexml_load_string($data, SimpleXMLElement::class, LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        if ($xml === false || !is_numeric((string) $xml->{'hitCount'})) {
+            return ['error' => self::ERROR_INVALID_RESPONSE];
         }
 
-        // Deliberately no "count" key on the failure paths above: the badge
-        // stays hidden instead of claiming zero citations for a request that
-        // never succeeded.
-        return ["count" => intval($xml->{"hitCount"})];
+        return ['count' => (int) $xml->{'hitCount'}];
     }
 }

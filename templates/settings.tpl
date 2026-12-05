@@ -14,19 +14,31 @@
 		action="{url router=$smarty.const.ROUTE_COMPONENT op="manage" category="generic" plugin=$pluginName verb="settings" save=true}"
 >
     {csrf}
-    {fbvFormArea id="citationsSettings"}
+    {fbvFormArea id="citationsSettingsArea"}
 	    {fbvFormSection list=true label="plugins.generic.citations.provider" description="plugins.generic.citations.provider.desc"}
 	        {fbvElement type="select" id="provider" from=$citationsProviderOptions selected=$provider size=$fbvStyles.size.SMALL}
 	    {/fbvFormSection}
 	    <div id="api_description">{translate key="plugins.generic.citations.api.desc"}</div>
 	    <br/>
+	    {* Stored secrets are never sent back: the fields stay empty, and an empty field keeps the stored value.
+	       autocomplete="new-password" keeps browsers from filling in the user's saved OJS login. *}
 	    {fbvFormSection label="plugins.generic.citations.scopus" description="plugins.generic.citations.scopus.desc"}
-	        {fbvElement type="text" password="true" id="scopusKey" class=$citationsScopusSaved value=$scopusKey label="plugins.generic.citations.scopus.key"}
+	        {fbvElement type="text" password="true" id="scopusKey" value="" autocomplete="new-password" label="plugins.generic.citations.scopus.key"}
 	    {/fbvFormSection}
+	    {if $citationsScopusKeyStored}
+		    {fbvFormSection list=true description="plugins.generic.citations.scopus.stored"}
+		        {fbvElement type="checkbox" id="clearScopusKey" value="1" checked=false label="plugins.generic.citations.scopus.clear"}
+		    {/fbvFormSection}
+	    {/if}
 	    {fbvFormSection label="plugins.generic.citations.crossref" description="plugins.generic.citations.crossref.desc"}
-	        {fbvElement type="text" password="true" id="crossrefUser" class=$citationsCrossrefUserSaved value=$crossrefUser label="plugins.generic.citations.crossref.name" inline=true}
-            {fbvElement type="text" password="true" id="crossrefPwd" class=$citationsCrossrefPwdSaved value=$crossrefPwd label="plugins.generic.citations.crossref.pwd" inline=true}
+	        {fbvElement type="text" id="crossrefUser" value=$crossrefUser label="plugins.generic.citations.crossref.name" inline=true}
+            {fbvElement type="text" password="true" id="crossrefPwd" value="" autocomplete="new-password" label="plugins.generic.citations.crossref.pwd" inline=true}
 	    {/fbvFormSection}
+	    {if $citationsCrossrefPwdStored}
+		    {fbvFormSection list=true description="plugins.generic.citations.crossref.stored"}
+		        {fbvElement type="checkbox" id="clearCrossrefPwd" value="1" checked=false label="plugins.generic.citations.crossref.clear"}
+		    {/fbvFormSection}
+	    {/if}
 	    {fbvFormSection label="plugins.generic.citations.show.total" list=true description="plugins.generic.citations.show.total.desc"}
 	        {fbvElement type="checkbox" id="showTotal" value="1" checked=$showTotal label="plugins.generic.citations.show.total.check"}
 	    {/fbvFormSection}

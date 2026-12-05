@@ -4,15 +4,20 @@ namespace APP\plugins\generic\citations;
 
 use APP\core\Application;
 use APP\plugins\generic\citations\classes\CitationsHandler;
+use APP\plugins\generic\citations\classes\CitationsService;
+use APP\plugins\generic\citations\classes\client\CitationsHttpClient;
 use APP\plugins\generic\citations\classes\form\CitationsSettingsForm;
+use APP\plugins\generic\citations\classes\processor\CrossrefProcessor;
+use APP\plugins\generic\citations\classes\processor\EuropePmcProcessor;
+use APP\plugins\generic\citations\classes\processor\ScopusProcessor;
 use APP\template\TemplateManager;
 use Exception;
+use Illuminate\Support\Facades\Cache;
 use PKP\core\JSONMessage;
 use PKP\linkAction\LinkAction;
 use PKP\linkAction\request\AjaxModal;
 use PKP\plugins\GenericPlugin;
 use PKP\plugins\Hook;
-
 
 class CitationsPlugin extends GenericPlugin
 {
@@ -20,6 +25,7 @@ class CitationsPlugin extends GenericPlugin
      * @copydoc Plugin::register()
      *
      * @param null|mixed $mainContextId
+     *
      * @throws Exception
      */
     public function register($category, $path, $mainContextId = null): bool
@@ -32,11 +38,12 @@ class CitationsPlugin extends GenericPlugin
             $request = Application::get()->getRequest();
             $templateMgr = TemplateManager::getManager($request);
             $templateMgr->addStyleSheet(
-                'citations', $request->getBaseUrl() . '/' . $this->getPluginPath() . '/css/citations.css'
+                'citations',
+                $request->getBaseUrl() . '/' . $this->getPluginPath() . '/css/citations.css'
             );
-            Hook::add('Templates::Article::Details', array($this, 'citationsContent'));
-            Hook::add('Templates::Preprint::Details', array($this, 'citationsContent'));
-            Hook::add('LoadHandler', array($this, 'setPageHandler'));
+            Hook::add('Templates::Article::Details', [$this, 'citationsContent']);
+            Hook::add('Templates::Preprint::Details', [$this, 'citationsContent']);
+            Hook::add('LoadHandler', [$this, 'setPageHandler']);
         }
         return $success;
     }
@@ -50,45 +57,80 @@ class CitationsPlugin extends GenericPlugin
     }
 
     /**
-     * @copydoc Plugin::getDisplayName()
+     * @copydoc Plugin::getDescription()
      */
     public function getDescription(): string
     {
         return __('plugins.generic.citations.desc');
     }
 
+    /**
+     * The stored settings of a journal, or an empty array when the plugin has
+     * never been configured there.
+     */
+    public function getCitationSettings(?int $contextId): array
+    {
+        if ($contextId === null) {
+            return [];
+        }
+        // json_decode() requires a string; getSetting() returns null before
+        // the plugin has ever been configured/saved.
+        $settings = json_decode($this->getSetting($contextId, 'settings') ?? '[]', true);
+        return is_array($settings) ? $settings : [];
+    }
+
+    /**
+     * Composition root of the citation services.
+     */
+    public function createCitationsService(): CitationsService
+    {
+        $http = new CitationsHttpClient(
+            Application::get()->getHttpClient(),
+            fn (string $message) => error_log('citations: ' . $message)
+        );
+
+        return new CitationsService(
+            [
+                'crossref' => new CrossrefProcessor($http),
+                'scopus' => new ScopusProcessor($http),
+                'europepmc' => new EuropePmcProcessor($http),
+            ],
+            Cache::store()
+        );
+    }
 
     public function citationsContent($hookName, $args): void
     {
         $request = Application::get()->getRequest();
-        $smarty =& $args[1];
-        $pubId = $this->getPubId($smarty);
-        //$pubId = '10.1177/09636625221100686';
-        $contextId = $request->getContext()->getId();
-        // json_decode() requires a string; getSetting() returns null before
-        // the plugin has ever been configured/saved.
-        $settings = json_decode($this->getSetting($contextId, 'settings') ?? '[]', true);
-        if (!empty($pubId) && !empty($settings)) {
-            $smarty->assign(array(
-                'imagePath' => $request->getBaseUrl() . '/' . $this->getPluginPath() . '/images/',
-                'urlArgs' => ['doi' => $pubId],
-                'showGoogle' => $settings['showGoogle'] ?: 0,
-                'maxHeight' => $settings['maxHeight'] ?: 300
-            ));
-            $smarty->addJavaScript('citations', $request->getBaseUrl() . '/' . $this->getPluginPath() . '/js/citations.js');
-            $args[2] .= $smarty->fetch($this->getTemplateResource('citations.tpl'));
+        $smarty = & $args[1];
+        $submission = $this->getSubmission($smarty);
+        $doi = (string) $submission?->getStoredPubId('doi');
+        $settings = $this->getCitationSettings($request->getContext()?->getId());
+        if ($submission === null || $doi === '' || empty($settings)) {
+            return;
         }
+
+        $smarty->assign([
+            'citationsImagePath' => $request->getBaseUrl() . '/' . $this->getPluginPath() . '/images/',
+            'citationsSubmissionId' => $submission->getId(),
+            'citationsDoi' => $doi,
+            'citationsMaxHeight' => max(0, (int) ($settings['maxHeight'] ?? 0)),
+        ]);
+        $smarty->addJavaScript('citations', $request->getBaseUrl() . '/' . $this->getPluginPath() . '/js/citations.js');
+        $args[2] .= $smarty->fetch($this->getTemplateResource('citations.tpl'));
     }
 
-
+    /**
+     * Serves the citations page handler. The LoadHandler hook passes the
+     * handler by reference in its fourth parameter (OJS 3.4 and 3.5);
+     * HANDLER_CLASS was deprecated in 3.4 and throws in 3.5.
+     */
     public function setPageHandler($hookName, $params): bool
     {
-        $page = &$params[0];
+        $page = & $params[0];
         if ($this->getEnabled() && $page === 'citations') {
-            // HANDLER_CLASS is no longer supported in OJS 3.5+; the LoadHandler
-            // hook now injects the handler instance directly via $params[3].
-            $handler = &$params[3];
-            $handler = new CitationsHandler();
+            $handler = & $params[3];
+            $handler = new CitationsHandler($this);
             return true;
         }
         return false;
@@ -100,10 +142,8 @@ class CitationsPlugin extends GenericPlugin
     public function getActions($request, $actionArgs): array
     {
         $router = $request->getRouter();
-        // import() was removed in OJS 3.5+; AjaxModal is already reachable
-        // via the `use` statement at the top of this file.
         return array_merge(
-            $this->getEnabled() ? array(
+            $this->getEnabled() ? [
                 new LinkAction(
                     'settings',
                     new AjaxModal(
@@ -113,29 +153,26 @@ class CitationsPlugin extends GenericPlugin
                             null,
                             'manage',
                             null,
-                            array('verb' => 'settings', 'plugin' => $this->getName(),
-                                'category' => 'generic'
-                            )
+                            ['verb' => 'settings', 'plugin' => $this->getName(), 'category' => 'generic']
                         ),
                         $this->getDisplayName()
                     ),
                     __('manager.plugins.settings'),
                     null
                 ),
-            ) : array(),
+            ] : [],
             parent::getActions($request, $actionArgs)
         );
     }
 
-
     /**
      * @copydoc Plugin::manage()
+     *
      * @throws Exception
      */
     public function manage($args, $request): JSONMessage
     {
-
-        if ('settings' === $request->getUserVar('verb')) {
+        if ($request->getUserVar('verb') === 'settings') {
             $context = $request->getContext();
             $contextId = ($context == null) ? 0 : $context->getId();
             $templateMgr = TemplateManager::getManager($request);
@@ -160,18 +197,17 @@ class CitationsPlugin extends GenericPlugin
         return parent::manage($args, $request);
     }
 
-    private function getPubId($smarty): ?string
+    private function getSubmission($smarty): ?object
     {
         $application = Application::getName();
-        $submission = null;
         if (str_contains($application, 'ojs')) {
-            $submission = $smarty->getTemplateVars('article');
-        } elseif (str_contains($application, 'ops')) {
-            $submission = $smarty->getTemplateVars('preprint');
+            return $smarty->getTemplateVars('article');
         }
-        return $submission?->getStoredPubId('doi');
+        if (str_contains($application, 'ops')) {
+            return $smarty->getTemplateVars('preprint');
+        }
+        return null;
     }
-
 }
 
 if (!PKP_STRICT_MODE) {

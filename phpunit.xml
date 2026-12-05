@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Runs with the PHPUnit of the OJS checkout the plugin is mounted in:
+    9.6 in OJS 3.4, 11.5 in OJS 3.5. Only attributes both versions know.
+-->
+<phpunit
+    bootstrap="tests/bootstrap.php"
+    cacheResult="false"
+    colors="true"
+    failOnWarning="true"
+    failOnRisky="true"
+>
+    <testsuites>
+        <testsuite name="citations">
+            <directory>tests</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>
